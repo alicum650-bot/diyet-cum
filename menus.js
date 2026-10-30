@@ -179,3 +179,27 @@ export function fridgeMatches(owned) {
   }).filter(r => r.haveCount > 0)
     .sort((a, b) => b.ratio - a.ratio || a.missing.length - b.missing.length || a.menu.name.localeCompare(b.menu.name, "tr"));
 }
+
+// ---------- Kaçamak yönetimi: günün kalanını yeniden dengele ----------
+export const SLOT_W = { kahvalti: 0.25, ogle: 0.35, aksam: 0.30, ara: 0.10 };
+
+// remaining: bugünün bütçesinden kalan kcal; slots: henüz boş (ve atlanmamış) öğünler
+export function reviseDay({ remaining, slots, diet = "all" }) {
+  const wsum = slots.reduce((a, s) => a + SLOT_W[s], 0);
+  const rows = slots.map(s => {
+    const target = remaining > 0 && wsum ? (remaining * SLOT_W[s]) / wsum : 0;
+    const picks = MENUS.filter(m => m.meal === s && dietOk(m, diet)).map(m => {
+      const k = kcalOf[m.id];
+      const scale = Math.min(1.5, Math.max(0.75, Math.round((target / k) * 4) / 4));
+      return { menu: m, scale, kcal: Math.round(k * scale), diff: Math.abs(target - k * scale) };
+    }).sort((a, b) => a.diff - b.diff).slice(0, 2);
+    return { slot: s, target: Math.round(target), picks };
+  });
+  const mainEmpty = slots.filter(s => s !== "ara").length;
+  const tooLow = remaining > 0 && mainEmpty > 0 && remaining / mainEmpty < 250;
+  // Aşım: tek günde sert kesinti yok; en fazla 3 güne, günde en çok 150 kcal yay
+  const over = remaining < 0 ? -remaining : 0;
+  const perDay = over ? Math.min(150, Math.ceil(over / 3 / 10) * 10) : 0;
+  const days = over ? Math.min(3, Math.ceil(over / Math.max(perDay, 1))) : 0;
+  return { rows, tooLow, over, perDay, days, uncovered: over ? Math.max(0, over - perDay * 3) : 0 };
+}

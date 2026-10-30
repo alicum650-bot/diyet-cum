@@ -1,14 +1,15 @@
 import { parseMeal } from "./foods.js";
 import { EQUIPMENT, buildPlan } from "./workouts.js";
-import { MENUS, macros, amountText, DAYS, SLOTS, dietOk, autoWeek, dayKcal, shoppingList, menuKcal, ALL_ING, CAT_ORDER, catOf, plainName, fridgeMatches } from "./menus.js";
+import { MENUS, macros, amountText, DAYS, SLOTS, dietOk, autoWeek, dayKcal, shoppingList, menuKcal, ALL_ING, CAT_ORDER, catOf, plainName, fridgeMatches, reviseDay } from "./menus.js";
 
 const $ = s => document.querySelector(s);
 const KEY = "diyetim-v1";
 const MEALS = [["kahvalti", "Kahvaltı"], ["ogle", "Öğle"], ["aksam", "Akşam"], ["ara", "Ara öğün"]];
-const todayStr = () => new Date().toISOString().slice(0, 10);
+const dkey = n => `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+const todayStr = () => dkey(new Date());
 
 // ---------- Durum ----------
-const defaults = { profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [] };
+const defaults = { profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [] };
 let S = (() => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { ...defaults }; } })();
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 const day = (d = todayStr()) => (S.days[d] ||= { meals: { kahvalti: [], ogle: [], aksam: [], ara: [] }, water: 0, weight: null, steps: 0 });
@@ -76,13 +77,16 @@ function renderToday() {
   </div>
   <div class="card">
     <div class="row sp"><b>💧 Su</b><span class="mu">${d.water} / ${glasses} bardak (250 ml)</span></div>
-    <div class="water">${Array.from({ length: glasses }, (_, i) => `<span class="${i < d.water ? "on" : ""}" data-w="${i + 1}">🥛</span>`).join("")}</div>
+    ${waterHint(d, glasses)}<div class="water">${Array.from({ length: glasses }, (_, i) => `<span class="${i < d.water ? "on" : ""}" data-w="${i + 1}">🥛</span>`).join("")}</div>
   </div>
+  ${suppCard(d)}
+  ${balanceCard(d, left)}
   ${MEALS.map(([id, name]) => {
     const items = d.meals[id], mt = sum(items);
     return `<div class="card meal"><h3><span>${name}</span><span class="mu">${Math.round(mt.kcal)} kcal</span></h3>
       ${items.map((it, i) => `<div class="item"><div>${esc(it.name)}${it.ai ? " ✨" : ""}<small>${esc(it.desc)} · P${it.p} K${it.c} Y${it.f}</small></div><div>${it.kcal} <button class="del" data-del="${id}:${i}">✕</button></div></div>`).join("")}
-      <div class="row" style="margin-top:8px"><button class="sec" data-add="${id}">+ Ekle</button></div></div>`;
+      ${(d.skipped || {})[id] ? `<div class="mu" style="margin-top:8px">⏭ Bu öğün atlandı <button class="del" data-unskip="${id}" style="color:var(--g)">Geri al</button></div>`
+        : `<div class="row" style="margin-top:8px"><button class="sec" data-add="${id}">+ Ekle</button>${items.length ? "" : `<button class="sec" data-skip="${id}" style="color:var(--mu);border-color:var(--bd)">Atla</button>`}</div>`}</div>`;
   }).join("")}
   <div class="card"><label>Bugünkü kilo (kg)</label><div class="row"><input id="wt" type="number" step="0.1" value="${d.weight ?? ""}" placeholder="${S.profile.weight}"><button id="wtsave">Kaydet</button></div></div>
   <button class="sec" id="shot" style="width:100%">📸 Günlük kartı indir</button>`;
@@ -90,6 +94,27 @@ function renderToday() {
   document.querySelectorAll("[data-w]").forEach(el => el.onclick = () => { const n = +el.dataset.w; d.water = d.water === n ? n - 1 : n; save(); renderToday(); });
   document.querySelectorAll("[data-del]").forEach(el => el.onclick = () => { const [m, i] = el.dataset.del.split(":"); d.meals[m].splice(+i, 1); save(); renderToday(); });
   document.querySelectorAll("[data-add]").forEach(el => el.onclick = () => openAdd(el.dataset.add));
+  document.querySelectorAll("[data-sp]").forEach(el => el.onclick = () => { const id = el.dataset.sp; (d.supps ||= {})[id] = !d.supps[id]; save(); renderToday(); });
+  document.querySelectorAll("[data-spdel]").forEach(el => el.onclick = () => { S.supps = S.supps.filter(x => x.id !== el.dataset.spdel); save(); renderToday(); });
+  if ($("#spadd")) $("#spadd").onclick = () => {
+    const name = $("#spn").value.trim(), time = $("#spt").value;
+    if (!name || !time) return toast("Ad ve saat gir");
+    S.supps.push({ id: "s" + Date.now(), name, time }); save(); renderToday();
+  };
+  document.querySelectorAll("[data-skip]").forEach(el => el.onclick = () => { (d.skipped ||= {})[el.dataset.skip] = true; save(); renderToday(); });
+  document.querySelectorAll("[data-unskip]").forEach(el => el.onclick = () => { delete d.skipped[el.dataset.unskip]; save(); renderToday(); });
+  document.querySelectorAll("[data-rev]").forEach(el => el.onclick = () => {
+    const [slot, id, sc] = el.dataset.rev.split(":"), m = MENUS.find(x => x.id === id), mc = macros(m), k = +sc;
+    d.meals[slot].push({ name: m.name, desc: `${String(k).replace(".", ",")} porsiyon`, kcal: Math.round(mc.kcal * k), p: +(mc.p * k).toFixed(1), c: +(mc.c * k).toFixed(1), f: +(mc.f * k).toFixed(1) });
+    save(); toast("Eklendi"); renderToday();
+  });
+  if ($("#qk")) $("#qk").onclick = () => {
+    const kcal = Math.round(+$("#qkc").value); if (!kcal || kcal < 0) return toast("Kaloriyi gir");
+    const nm = $("#qkn").value.trim() || "Dışarıda yemek";
+    // Makro dağılımı bilinmediği için tipik bir karışım varsayılır (%20 protein, %45 karb., %35 yağ)
+    d.meals[$("#qkm").value].push({ name: nm, desc: "elle girildi (makrolar tahmini)", kcal, p: +(kcal * 0.2 / 4).toFixed(1), c: +(kcal * 0.45 / 4).toFixed(1), f: +(kcal * 0.35 / 9).toFixed(1) });
+    save(); toast("Eklendi, gün yeniden dengelendi"); renderToday();
+  };
   $("#stepsave").onclick = () => { d.steps = Math.max(0, parseInt($("#steps").value) || 0); save(); renderToday(); };
   $("#credit").onchange = e => { S.stepCredit = +e.target.value; save(); renderToday(); };
   $("#wtsave").onclick = () => {
@@ -97,6 +122,52 @@ function renderToday() {
     d.weight = v; S.profile.weight = v; S.plan = { ...S.plan, ...calcTargets(S.profile), goal: S.profile.goal }; save(); toast("Kilo kaydedildi, hedefler güncellendi"); renderToday();
   };
   $("#shot").onclick = dailyCard;
+}
+
+function waterHint(d, glasses) {
+  const h = new Date().getHours() + new Date().getMinutes() / 60;
+  const expected = Math.round(glasses * Math.min(1, Math.max(0, (h - 8) / 14))); // 08:00-22:00 arası eşit dağılım
+  return d.water + 2 <= expected ? `<div class="note" style="margin-top:8px">💧 Şu ana kadar ~${expected} bardak içmiş olmalıydın; bir bardak su iç.</div>` : "";
+}
+
+// ---------- Takviye / vitamin ----------
+const nowMin = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
+const toMin = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+function suppCard(d) {
+  d.supps ||= {};
+  const list = [...S.supps].sort((a, b) => toMin(a.time) - toMin(b.time));
+  const doneN = list.filter(x => d.supps[x.id]).length;
+  const due = list.filter(x => !d.supps[x.id] && toMin(x.time) <= nowMin());
+  return `<div class="card"><div class="row sp"><b>💊 Takviyeler</b><span class="mu">${list.length ? `${doneN}/${list.length} alındı` : ""}</span></div>
+  ${due.length ? `<div class="note" style="margin-top:8px">⏰ Zamanı geldi: ${due.map(x => esc(x.name)).join(", ")}</div>` : ""}
+  ${list.map(x => `<div class="item"><div data-sp="${x.id}" style="cursor:pointer;flex:1;${d.supps[x.id] ? "opacity:.5;text-decoration:line-through" : ""}">${d.supps[x.id] ? "✅" : "⬜"} ${esc(x.name)} <span class="mu">· ${x.time}</span></div><button class="del" data-spdel="${x.id}">✕</button></div>`).join("")}
+  <details style="margin-top:8px"${list.length ? "" : " open"}><summary class="mu" style="cursor:pointer">+ Takviye / vitamin ekle</summary>
+    <div class="row" style="margin-top:8px"><input id="spn" placeholder="Örn. D vitamini" style="flex:2"><input id="spt" type="time" value="09:00" style="flex:1"></div>
+    <button id="spadd" class="sec" style="width:100%;margin-top:8px">Ekle</button></details>
+  <div class="mu" style="margin-top:8px">Tarayıcı uygulaması kapalıyken bildirim gönderemez; uygulamayı açtığında zamanı gelenler burada görünür. Takviyeleri doktorunun önerisine göre kullan.</div></div>`;
+}
+
+// ---------- Kaçamak / günü dengele ----------
+function balanceCard(d, left) {
+  d.skipped ||= {};
+  const empty = MEALS.map(m => m[0]).filter(id => !d.meals[id].length && !d.skipped[id]);
+  const rv = reviseDay({ remaining: left, slots: empty, diet: menuF.planDiet });
+  const eaten = MEALS.some(([id]) => d.meals[id].length);
+  const skipped = Object.keys(d.skipped).length;
+  const sorry = `<div class="row" style="margin-top:8px;flex-wrap:wrap"><input id="qkn" placeholder="Ne yedin? (örn. döner)" style="flex:2;min-width:120px"><input id="qkc" type="number" inputmode="numeric" placeholder="kcal" style="flex:1;min-width:70px"><select id="qkm" style="flex:1;min-width:90px">${MEALS.map(([id, n]) => `<option value="${id}">${n}</option>`).join("")}</select></div><button id="qk" style="width:100%;margin-top:8px">Dışarıda yedim, ekle</button>`;
+  let body = "";
+  if (rv.over) {
+    body = `<div class="note">Bugünün bütçesini <b>${rv.over} kcal</b> aştın. Tek bir gün genel gidişatı bozmaz; aç kalarak telafi etmeye çalışma. ${rv.uncovered ? "Fazlalık büyük olduğu için hepsini telafi etmek gerekmez: " : ""}İstersen önümüzdeki <b>${rv.days} gün</b> her gün yaklaşık <b>${rv.perDay} kcal</b> daha az yemen yeterli.${empty.length ? " Kalan öğünlerini hafif tut:" : ""}</div>`;
+  }
+  if (empty.length && (eaten || skipped)) {
+    body += `<div class="mu" style="margin:10px 0 4px">${rv.over ? "Hafif seçenekler" : `Kalan <b>${Math.max(left, 0)}</b> kcal'i boş öğünlere şöyle bölebilirsin`}</div>`;
+    body += rv.rows.map(r => `<div style="margin-top:8px"><b>${mealName(r.slot)}</b> <span class="mu">${rv.over ? "" : `· hedef ≈ ${r.target} kcal`}</span>
+      ${r.picks.map(p => `<div class="item"><div>${p.menu.name}<small>${String(p.scale).replace(".", ",")} porsiyon · ${p.kcal} kcal</small></div><button class="sec" data-rev="${r.slot}:${p.menu.id}:${p.scale}">+ Ekle</button></div>`).join("") || `<div class="mu">Bu diyette menü yok</div>`}</div>`).join("");
+    if (rv.tooLow) body += `<div class="note">Kalan bütçen çok az. Öğün atlamak yerine hafif bir şey ye; çok düşük kalori tüketmek önerilmez. Gerekirse farkı yarına yay.</div>`;
+  } else if (!empty.length && eaten && !rv.over) {
+    body += `<div class="mu" style="margin-top:8px">Tüm öğünler tamam. ✅</div>`;
+  }
+  return `<div class="card"><b>⚖️ Günü dengele</b><div class="mu" style="margin-top:2px">Dışarıda yediysen veya öğün atladıysan günün kalanını yeniden düzenlerim.</div>${body}<details style="margin-top:10px"><summary class="mu" style="cursor:pointer">🍔 Planda olmayan bir şey yedim</summary>${sorry}</details></div>`;
 }
 
 // ---------- Yemek ekleme ----------
@@ -295,11 +366,52 @@ function renderWorkout() {
   $("#wo").onchange = e => { w.walkOutside = e.target.checked; save(); renderWorkout(); };
 }
 
+// ---------- İlerleme: kilo grafiği + haftalık özet ----------
+function weightChart(pts) {
+  const W = 320, H = 150, pl = 34, pr = 10, pt = 12, pb = 24;
+  const ys = pts.map(p => p.w), lo = Math.floor(Math.min(...ys) - 0.5), hi = Math.ceil(Math.max(...ys) + 0.5);
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t, X = t => pl + (t1 === t0 ? (W - pl - pr) / 2 : ((t - t0) / (t1 - t0)) * (W - pl - pr));
+  const Y = v => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb);
+  const fmt = t => new Date(t).toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+  const line = pts.length > 1 ? `<polyline fill="none" stroke="var(--g)" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p => `${X(p.t).toFixed(1)},${Y(p.w).toFixed(1)}`).join(" ")}"/>` : "";
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Kilo grafiği" style="display:block;color:var(--mu)">
+    <line x1="${pl}" x2="${W - pr}" y1="${Y(lo)}" y2="${Y(lo)}" stroke="var(--bd)"/><line x1="${pl}" x2="${W - pr}" y1="${Y(hi)}" y2="${Y(hi)}" stroke="var(--bd)"/>
+    <text x="${pl - 5}" y="${Y(hi) + 4}" font-size="11" text-anchor="end" fill="currentColor">${hi}</text><text x="${pl - 5}" y="${Y(lo) + 4}" font-size="11" text-anchor="end" fill="currentColor">${lo}</text>
+    ${line}${pts.map(p => `<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.w).toFixed(1)}" r="3.5" fill="var(--g)"/>`).join("")}
+    <text x="${X(t0)}" y="${H - 6}" font-size="11" text-anchor="${pts.length > 1 ? "start" : "middle"}" fill="currentColor">${fmt(t0)}</text>${pts.length > 1 ? `<text x="${X(t1)}" y="${H - 6}" font-size="11" text-anchor="end" fill="currentColor">${fmt(t1)}</text>` : ""}</svg>`;
+}
+function progressCard() {
+  if (!S.plan) return "";
+  const pts = Object.entries(S.days).filter(([, v]) => v.weight).map(([k, v]) => ({ k, t: new Date(k + "T12:00:00").getTime(), w: v.weight })).sort((a, b) => a.t - b.t);
+  let wBlock;
+  if (!pts.length) wBlock = `<div class="mu" style="margin-top:8px">Henüz kilo kaydın yok. Bugün sekmesinde "Bugünkü kilo" alanından kaydedince grafik burada görünür.</div>`;
+  else {
+    const first = pts[0], last = pts[pts.length - 1], diff = +(last.w - first.w).toFixed(1);
+    const wk = pts.filter(p => last.t - p.t >= 6 * 864e5).pop(); // ≥6 gün önceki en yakın kayıt
+    const wkd = wk ? +(last.w - wk.w).toFixed(1) : null;
+    const warn = wkd !== null && wkd < 0 && -wkd > S.profile.weight * 0.01 ? `<div class="note">Son bir haftada ${-wkd} kg verdin; bu hızlı olabilir (haftada vücut ağırlığının ~%1'i bir üst sınır olarak kabul edilir). Yorgunluk veya baş dönmesi varsa kalorini artır ve bir uzmana danış.</div>` : "";
+    wBlock = `<div class="macros"><div><b>${first.w} kg</b>İlk kayıt</div><div><b>${last.w} kg</b>Son kayıt</div><div><b style="color:${diff > 0 ? "var(--c)" : "var(--g)"}">${diff > 0 ? "+" : ""}${diff} kg</b>Toplam</div></div>
+    ${wkd !== null ? `<div class="mu" style="margin-top:8px;text-align:center">Son 7 gün: ${wkd > 0 ? "+" : ""}${wkd} kg</div>` : ""}
+    <div style="margin-top:10px">${weightChart(pts.slice(-30))}</div>${warn}`;
+  }
+  // Son 7 gün özeti (bugün dahil)
+  const rows = [];
+  for (let i = 0; i < 7; i++) { const n = new Date(); n.setDate(n.getDate() - i); const d = S.days[dkey(n)]; if (d) rows.push(d); }
+  const logged = rows.filter(d => Object.values(d.meals).some(m => m.length));
+  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+  const tot = logged.map(dayTotals);
+  const sumBlock = logged.length ? `<div class="macros"><div><b>${logged.length}/7</b>Kayıt günü</div><div><b>${Math.round(avg(tot.map(t => t.kcal)))}</b>Ort. kcal</div><div><b>${Math.round(avg(tot.map(t => t.p)))} g</b>Ort. protein</div>
+    <div><b>${Math.round(avg(rows.map(d => d.steps || 0)))}</b>Ort. adım</div><div><b>${(avg(rows.map(d => d.water || 0)) * 0.25).toFixed(1)} L</b>Ort. su</div><div><b>${Math.round(avg(tot.map(t => t.kcal)) / S.plan.kcal * 100)}%</b>Hedefe oran</div></div>
+    <div class="mu" style="margin-top:8px">Ortalamalar sadece yemek kaydettiğin günler üzerinden hesaplanır (adım ve su: kayıt açılan tüm günler).</div>` : `<div class="mu" style="margin-top:8px">Son 7 günde yemek kaydı yok.</div>`;
+  return `<div class="card"><b>📈 Kilo takibi</b>${wBlock}</div><div class="card"><b>📅 Son 7 gün</b>${sumBlock}</div>`;
+}
+
 // ---------- Profil ----------
 function renderProfile() {
   const p = S.profile || { sex: "m", age: "", height: "", weight: "", activity: "1.375", goal: "lose" };
   const g = S.plan;
   $("#app").innerHTML = `<h1>Profil</h1>
+  ${progressCard()}
   <div class="card">
     <div class="grid2"><div><label>Cinsiyet</label><select id="sex"><option value="m" ${p.sex === "m" ? "selected" : ""}>Erkek</option><option value="f" ${p.sex === "f" ? "selected" : ""}>Kadın</option></select></div>
     <div><label>Yaş</label><input id="age" type="number" value="${p.age}"></div>

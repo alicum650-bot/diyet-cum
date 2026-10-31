@@ -58,7 +58,48 @@ export const FOODS = [
   { n: "fıstık ezmesi", a: ["fıstık ezmesi"], k: [588, 25, 20, 50], unit: 16, unitName: "yemek kaşığı" },
   { n: "kinoa (pişmiş)", a: ["kinoa"], k: [120, 4.4, 21, 1.9], unit: 150, unitName: "porsiyon" },
   { n: "hindi füme", a: ["hindi füme", "hindi"], k: [104, 17, 2, 3], unit: 15, unitName: "dilim" },
-  { n: "kefir", a: ["kefir"], k: [50, 3.3, 4, 2], unit: 200, unitName: "bardak" }
+  { n: "kefir", a: ["kefir"], k: [50, 3.3, 4, 2], unit: 200, unitName: "bardak" },
+  { n: "yumurta akı", a: ["yumurta akı", "yumurta beyazı"], k: [52, 11, 0.7, 0.2], unit: 33, unitName: "adet" },
+  { n: "hindi göğsü (pişmiş)", a: ["hindi göğsü", "hindi göğüs"], k: [135, 30, 0, 1.5], unit: 100, unitName: "porsiyon" },
+  { n: "levrek (pişmiş)", a: ["levrek", "çipura"], k: [124, 24, 0, 2.6], unit: 150, unitName: "porsiyon" },
+  { n: "dana eti (yağsız, pişmiş)", a: ["dana eti", "biftek", "kırmızı et"], k: [190, 28, 0, 8], unit: 100, unitName: "porsiyon" },
+  { n: "sucuk", a: ["sucuk"], k: [440, 21, 2, 39], unit: 10, unitName: "dilim" },
+  { n: "süzme yoğurt", a: ["süzme yoğurt", "yunan yoğurdu"], k: [97, 9, 4, 5], unit: 150, unitName: "kase" },
+  { n: "kaşar peyniri", a: ["kaşar", "kaşar peyniri"], k: [350, 25, 1.3, 27], unit: 30, unitName: "dilim" },
+  { n: "labne", a: ["labne"], k: [190, 6, 4, 17], unit: 15, unitName: "yemek kaşığı" },
+  { n: "tereyağı", a: ["tereyağı"], k: [717, 0.9, 0.1, 81], unit: 10, unitName: "tatlı kaşığı" },
+  { n: "protein tozu", a: ["protein tozu", "whey"], k: [400, 80, 8, 6], unit: 30, unitName: "ölçek" },
+  { n: "soya sütü (şekersiz)", a: ["soya sütü"], k: [33, 2.8, 1.8, 1.8], unit: 200, unitName: "bardak" },
+  { n: "mercimek (haşlanmış)", a: ["haşlanmış mercimek", "yeşil mercimek", "kırmızı mercimek"], k: [116, 9, 20, 0.4], unit: 150, unitName: "porsiyon" },
+  { n: "barbunya (haşlanmış)", a: ["barbunya"], k: [127, 8.7, 22.8, 0.5], unit: 150, unitName: "porsiyon" },
+  { n: "esmer pirinç pilavı", a: ["esmer pirinç", "esmer pirinç pilavı"], k: [112, 2.3, 23.5, 0.8], unit: 150, unitName: "porsiyon" },
+  { n: "karabuğday (pişmiş)", a: ["karabuğday"], k: [92, 3.4, 20, 0.6], unit: 150, unitName: "porsiyon" },
+  { n: "tam buğday makarna (pişmiş)", a: ["tam buğday makarna", "kepekli makarna"], k: [124, 5.3, 26, 0.5], unit: 180, unitName: "porsiyon" },
+  { n: "tam buğday tortilla", a: ["tortilla", "dürüm", "lavaş"], k: [290, 9, 48, 7], unit: 45, unitName: "adet" },
+  { n: "mısır (haşlanmış)", a: ["mısır"], k: [96, 3.4, 21, 1.5], unit: 100, unitName: "porsiyon" },
+  { n: "bezelye (haşlanmış)", a: ["bezelye"], k: [84, 5.4, 15.6, 0.2], unit: 100, unitName: "porsiyon" },
+  { n: "tatlı patates (fırında)", a: ["tatlı patates"], k: [90, 2, 21, 0.1], unit: 130, unitName: "adet" },
+  { n: "taze fasulye", a: ["taze fasulye"], k: [31, 1.8, 7, 0.2], unit: 100, unitName: "porsiyon" },
+  { n: "patlıcan", a: ["patlıcan"], k: [25, 1, 6, 0.2], unit: 250, unitName: "adet" },
+  { n: "karnabahar", a: ["karnabahar"], k: [25, 1.9, 5, 0.3], unit: 100, unitName: "porsiyon" },
+  { n: "mantar", a: ["mantar"], k: [22, 3.1, 3.3, 0.3], unit: 20, unitName: "adet" },
+  { n: "beyaz lahana", a: ["lahana", "beyaz lahana"], k: [25, 1.3, 5.8, 0.1], unit: 100, unitName: "porsiyon" },
+  { n: "limon", a: ["limon"], k: [29, 1.1, 9, 0.3], unit: 60, unitName: "adet" },
+  { n: "çilek", a: ["çilek"], k: [32, 0.7, 7.7, 0.3], unit: 150, unitName: "kase" },
+  { n: "üzüm", a: ["üzüm"], k: [69, 0.7, 18, 0.2], unit: 100, unitName: "porsiyon" },
+  { n: "armut", a: ["armut"], k: [57, 0.4, 15, 0.1], unit: 180, unitName: "adet" },
+  { n: "karpuz", a: ["karpuz"], k: [30, 0.6, 7.6, 0.2], unit: 250, unitName: "dilim" },
+  { n: "şeftali", a: ["şeftali"], k: [39, 0.9, 10, 0.3], unit: 150, unitName: "adet" },
+  { n: "kivi", a: ["kivi"], k: [61, 1.1, 15, 0.5], unit: 75, unitName: "adet" },
+  { n: "kuru kayısı", a: ["kuru kayısı", "kayısı"], k: [241, 3.4, 63, 0.5], unit: 8, unitName: "adet" },
+  { n: "hurma", a: ["hurma"], k: [282, 2.5, 75, 0.4], unit: 24, unitName: "adet" },
+  { n: "kuru üzüm", a: ["kuru üzüm"], k: [299, 3, 79, 0.5], unit: 15, unitName: "yemek kaşığı" },
+  { n: "pekmez", a: ["pekmez"], k: [290, 1, 72, 0], unit: 20, unitName: "yemek kaşığı" },
+  { n: "reçel", a: ["reçel"], k: [250, 0.4, 65, 0.1], unit: 20, unitName: "yemek kaşığı" },
+  { n: "kabak çekirdeği", a: ["kabak çekirdeği"], k: [559, 30, 11, 49], unit: 10, unitName: "yemek kaşığı" },
+  { n: "antep fıstığı", a: ["antep fıstığı", "fıstık"], k: [560, 20, 28, 45], unit: 0.8, unitName: "adet" },
+  { n: "keten tohumu", a: ["keten tohumu"], k: [534, 18, 29, 42], unit: 10, unitName: "yemek kaşığı" },
+  { n: "kakao (şekersiz)", a: ["kakao"], k: [228, 20, 58, 14], unit: 5, unitName: "tatlı kaşığı" }
 ];
 
 const norm = s => s.toLocaleLowerCase("tr").trim();
@@ -68,13 +109,14 @@ export function parseMeal(text) {
   const parts = text.split(/[,\n;+]| ve /).map(s => s.trim()).filter(Boolean);
   const found = [], missing = [];
   for (const p of parts) {
-        const m = norm(p).match(/^(\d+(?:[.,]\d+)?)?\s*((?:gram|gr|g|ml|adet|dilim|kase|bardak|porsiyon|yemek kaşığı|tatlı kaşığı|kutu|fincan|kare)(?=\s|$))?\s*(.+)$/);
+        const m = norm(p).match(/^(\d+(?:[.,]\d+)?)?\s*((?:gram|gr|g|ml|adet|dilim|kase|bardak|porsiyon|yemek kaşığı|tatlı kaşığı|kutu|fincan|kare|ölçek)(?=\s|$))?\s*(.+)$/);
     if (!m) { missing.push(p); continue; }
     const qty = m[1] ? parseFloat(m[1].replace(",", ".")) : 1;
     const unit = m[2] || "";
     const name = m[3].replace(/^(tane|adet)\s+/, "").trim();
-    const food = FOODS.slice().sort((a, b) => Math.max(...b.a.map(x => x.length)) - Math.max(...a.a.map(x => x.length)))
-      .find(f => f.a.some(al => name === al || name.startsWith(al)));
+    // En uzun eşleşen takma adı seçer ("yumurta akı", "yumurta"dan önce gelir)
+    let food = null, best = 0;
+    for (const f of FOODS) for (const al of f.a) if ((name === al || name.startsWith(al)) && al.length > best) { food = f; best = al.length; }
     if (!food) { missing.push(p); continue; }
     const grams = ["g", "gr", "gram", "ml"].includes(unit) ? qty : qty * food.unit;
     const r = grams / 100;

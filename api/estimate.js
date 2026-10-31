@@ -2,16 +2,24 @@
 // Vercel > Settings > Environment Variables: GEMINI_API_KEY (zorunlu), GEMINI_MODEL (isteğe bağlı)
 const API = "https://generativelanguage.googleapis.com/v1beta/models/";
 
-// Model adı değişirse sıradaki denenir. GEMINI_MODEL tanımlıysa önce o denenir.
-const models = () => [process.env.GEMINI_MODEL, "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"]
+// GEMINI_MODEL tanımlıysa önce o denenir; model adı geçersizse sıradaki denenir.
+// (Gemini 2.0 / 2.5 yeni kullanıcılara kapatıldı, bu yüzden listede yok.)
+const models = () => [process.env.GEMINI_MODEL, "gemini-3.8-flash", "gemini-3.6-flash", "gemini-flash-latest"]
   .filter(Boolean).filter((m, i, a) => a.indexOf(m) === i);
 
-async function callModel(model, key, body) {
+// Gemini 3 modellerinde "düşünme" varsayılan olarak açık ve yavaş; kısa bir tahmin için düşük seviye yeterli.
+// Gemini 3'te temperature ayarı önerilmiyor, bu yüzden hiç gönderilmiyor.
+const makeBody = (model, parts) => JSON.stringify({
+  contents: [{ parts }],
+  generationConfig: { responseMimeType: "application/json", ...(/^gemini-3/.test(model) ? { thinkingConfig: { thinkingLevel: "low" } } : {}) }
+});
+
+async function callModel(model, key, parts) {
   const r = await fetch(`${API}${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body,
-    signal: AbortSignal.timeout(15000)
+    body: makeBody(model, parts),
+    signal: AbortSignal.timeout(25000)
   });
   const data = await r.json().catch(() => ({}));
   const raw = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
@@ -41,13 +49,12 @@ export default async function handler(req, res) {
 
   const parts = [{ text: prompt }];
   if (image) parts.push({ inline_data: { mime_type: mime || "image/jpeg", data: image } });
-  const body = JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.2 } });
 
   const errors = [];
   try {
     for (const model of models()) {
       let out;
-      try { out = await callModel(model, key, body); } catch (e) { out = { raw: "", status: 0, msg: e.name === "TimeoutError" ? "zaman aşımı" : String(e.message || e) }; }
+      try { out = await callModel(model, key, parts); } catch (e) { out = { raw: "", status: 0, msg: e.name === "TimeoutError" ? "zaman aşımı" : String(e.message || e) }; }
       if (out.raw) {
         const parsed = parseJson(out.raw);
         if (parsed && Array.isArray(parsed.items)) {

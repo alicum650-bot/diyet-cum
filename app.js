@@ -231,7 +231,7 @@ function openAdd(mealId) {
       try {
         const r = await fetch("/api/estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: missing.join(", ") }) });
         const j = await r.json();
-        if (j.items) items.push(...j.items); else throw new Error(j.error || "hata");
+        if (j.items) items.push(...j.items); else throw new Error((j.error || "hata") + (j.detail ? ": " + j.detail : ""));
       } catch (e) { note = `<div class="note">Şunlar hesaplanamadı: ${esc(missing.join(", "))}. (${esc(e.message)})</div>`; }
       $("#go").disabled = false; $("#go").textContent = "Hesapla";
     }
@@ -246,7 +246,7 @@ function openAdd(mealId) {
       const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result.split(",")[1]); fr.readAsDataURL(f); });
       const r = await fetch("/api/estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: b64, mime: f.type }) });
       const j = await r.json();
-      if (!j.items) throw new Error(j.error || "hata");
+      if (!j.items) throw new Error((j.error || "hata") + (j.detail ? ": " + j.detail : ""));
       showRes(j.items, `<div class="note">Fotoğraftan tahmin; porsiyonları kontrol et.</div>`);
     } catch (err) { $("#res").innerHTML = `<div class="note">Analiz başarısız: ${esc(err.message)}</div>`; }
   };

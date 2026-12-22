@@ -1,9 +1,28 @@
 import { parseMeal, suggestFoods } from "./foods.js";
 import { EQUIPMENT, buildPlan } from "./workouts.js";
 import { MENUS, macros, amountText, DAYS, SLOTS, dietOk, autoWeek, dayKcal, shoppingList, menuKcal, ALL_ING, CAT_ORDER, catOf, plainName, fridgeMatches, reviseDay } from "./menus.js";
-import { cloudStatus, cloudSignIn, cloudSignUp, cloudSignOut, cloudUpload, cloudDownload, scheduleCloudUpload } from "./sync.js";
+import { cloudStatus, cloudSignIn, cloudSignUp, cloudSignOut, cloudUpload, cloudDownload, cloudKeepLocal, scheduleCloudUpload } from "./sync.js";
 
 const $ = s => document.querySelector(s);
+
+// Aynı ekran yeniden çizilirken (butona basınca vb.) kaydırma konumu ve açık <details> bölümleri korunur;
+// başka bir ekrana geçilince (başlık değişir) normal şekilde en üstten başlar.
+{
+  const app = $("#app"), desc = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+  Object.defineProperty(app, "innerHTML", {
+    configurable: true,
+    get() { return desc.get.call(this); },
+    set(v) {
+      const h = (this.querySelector("h1") || {}).textContent, y = window.scrollY;
+      const open = [...this.querySelectorAll("details[open] > summary")].map(x => x.textContent.trim());
+      desc.set.call(this, v);
+      if (h && h === (this.querySelector("h1") || {}).textContent) {
+        this.querySelectorAll("details").forEach(dt => { const sm = dt.querySelector("summary"); if (sm && open.includes(sm.textContent.trim())) dt.open = true; });
+        window.scrollTo(0, y);
+      }
+    }
+  });
+}
 const KEY = "diyetim-v1";
 const MEALS = [["kahvalti", "Kahvaltı"], ["ogle", "Öğle"], ["aksam", "Akşam"], ["ara", "Ara öğün"]];
 const dkey = n => `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
@@ -25,7 +44,7 @@ const dayLabel = k => { const t = todayStr(); return k === t ? "Bugün" : k === 
 const shortDate = k => parseKey(k).toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
 const day = (d = viewDate) => (S.days[d] ||= { meals: { kahvalti: [], ogle: [], aksam: [], ara: [] }, water: 0, weight: null, steps: 0, target: S.plan ? S.plan.kcal : null });
 const isLogged = d => !!d && Object.values(d.meals).some(m => m.length);
-const hasData = d => !!d && (isLogged(d) || d.water > 0 || !!d.weight || d.steps > 0 || Object.keys(d.supps || {}).length > 0 || Object.keys(d.skipped || {}).length > 0);
+const hasData = d => !!d && (isLogged(d) || d.water > 0 || !!d.weight || d.steps > 0 || Object.keys(d.supps || {}).length > 0 || Object.keys(d.skipped || {}).length > 0 || !!d.workout);
 // Sadece göz atılan boş günler kayıt gibi birikmesin
 const pruneEmpty = () => { for (const k of Object.keys(S.days)) if (!hasData(S.days[k])) delete S.days[k]; };
 pruneEmpty();
@@ -66,7 +85,7 @@ document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
   tab = b.dataset.tab;
   if (tab === "today") viewDate = todayStr();
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x === b));
-  render();
+  render(); window.scrollTo(0, 0);
 });
 
 function render() {
@@ -125,6 +144,7 @@ function renderToday() {
     <select id="credit">${[[0, "Hiç ekleme"], [50, "Yarısı (önerilen)"], [100, "Tamamı"]].map(([v, l]) => `<option value="${v}" ${S.stepCredit === v ? "selected" : ""}>${l}</option>`).join("")}</select>
     <div class="mu" style="margin-top:6px">Günlük hedefin aktivite seviyeni zaten içerdiği için yarısı önerilir; adımlar iki kez sayılmasın.</div>
   </div>
+  <div class="card"><div class="row sp"><b>💪 Spor</b><button class="${d.workout ? "" : "sec"}" id="wtick">${d.workout ? "✓ Yaptım" : isToday ? "Bugün spor yaptım" : "Bu gün spor yaptım"}</button></div></div>
   <div class="card">
     <div class="row sp"><b>💧 Su</b><span class="mu">${d.water} / ${glasses} bardak (250 ml)</span></div>
     ${waterHint(d, glasses)}<div class="water">${Array.from({ length: glasses }, (_, i) => `<span class="${i < d.water ? "on" : ""}" data-w="${i + 1}">🥛</span>`).join("")}</div>
@@ -141,6 +161,7 @@ function renderToday() {
   <div class="card"><label>${isToday ? "Bugünkü kilo (kg)" : "Bu günün kilosu (kg)"}</label><div class="row"><input id="wt" type="number" step="0.1" value="${d.weight ?? ""}" placeholder="${S.profile.weight}"><button id="wtsave">Kaydet</button></div></div>
   <button class="sec" id="shot" style="width:100%">📸 Günlük kartı indir</button>`;
 
+  $("#wtick").onclick = () => { if (d.workout) delete d.workout; else d.workout = true; save(); renderToday(); };
   document.querySelectorAll("[data-w]").forEach(el => el.onclick = () => { const n = +el.dataset.w; d.water = d.water === n ? n - 1 : n; save(); renderToday(); });
   document.querySelectorAll("[data-del]").forEach(el => el.onclick = () => { const [m, i] = el.dataset.del.split(":"); d.meals[m].splice(+i, 1); save(); renderToday(); });
   document.querySelectorAll("[data-add]").forEach(el => el.onclick = () => openAdd(el.dataset.add));
@@ -372,7 +393,7 @@ let menuF = { meal: "all", diet: "all", view: "list" };
 const DIETS = [["all", "Hepsi"], ["vegan", "Vegan"], ["vejetaryen", "Vejetaryen"], ["glutensiz", "Glütensiz"], ["laktozsuz", "Laktozsuz"], ["keto", "Ketojenik"], ["akdeniz", "Akdeniz"]];
 const mealName = id => MEALS.find(m => m[0] === id)[1];
 const viewBar = () => `<div class="chips" style="margin-bottom:12px">${[["list", "Menüler"], ["week", "Haftalık plan"], ["shop", "🛒 Alışveriş"], ["fridge", "🧊 Buzdolabı"]].map(([v, l]) => `<button class="chip ${menuF.view === v ? "on" : ""}" data-view="${v}">${l}</button>`).join("")}</div>`;
-const bindViews = () => document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { menuF.view = b.dataset.view; renderMenu(); });
+const bindViews = () => document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { menuF.view = b.dataset.view; renderMenu(); window.scrollTo(0, 0); });
 
 function renderWeek() {
   const w = S.week, tgt = S.plan.kcal;
@@ -546,6 +567,16 @@ function kcalBars(rows, n) {
   for (let i = 0; i < rows.length; i += 7) { const g = rows.slice(i, i + 7), lg = g.filter(r => isLogged(r.d)); out.push({ v: lg.length ? Math.round(avgOf(lg.map(r => dayTotals(r.d).kcal))) : 0, tg: Math.round(avgOf(g.map(r => tgOf(r.d)))), label: shortDate(g[0].k) }); }
   return out;
 }
+// Pazartesi başlangıçlı hafta; son 4 haftanın spor sayısı (en yeni sonda)
+function workoutWeeks(count = 4) {
+  const d0 = parseKey(todayStr()); d0.setDate(d0.getDate() - ((d0.getDay() + 6) % 7));
+  let start = dkey(d0), out = [];
+  for (let i = 0; i < count; i++) {
+    let n = 0; for (let j = 0; j < 7; j++) { const k = shiftKey(start, j); if (k <= todayStr() && S.days[k] && S.days[k].workout) n++; }
+    out.unshift({ start, n }); start = shiftKey(start, -7);
+  }
+  return out;
+}
 function streak() { let n = 0, k = todayStr(); if (!isLogged(S.days[k])) k = shiftKey(k, -1); while (isLogged(S.days[k])) { n++; k = shiftKey(k, -1); } return n; }
 
 function renderProgress() {
@@ -574,6 +605,10 @@ function renderProgress() {
     <div class="macros" style="margin-top:10px">${M(c.logged + "/" + n, "Kayıt günü", delta(c.logged, p.logged))}${M(f0(c.kcal), "Ort. kcal", delta(c.kcal, p.kcal))}${M(c.p == null ? "—" : Math.round(c.p) + " g", "Ort. protein", delta(c.p, p.p, 0, " g"))}
     ${M(f0(c.steps), "Ort. adım", delta(c.steps, p.steps))}${M(c.water == null ? "—" : c.water.toFixed(1) + " L", "Ort. su", delta(c.water, p.water, 1, " L"))}${M(c.logged ? c.within + "/" + c.logged : "—", "Hedefte gün", delta(c.logged ? c.within / c.logged * 100 : null, p.logged ? p.within / p.logged * 100 : null, 0, "%"))}</div>
     <div class="mu" style="margin-top:8px">Kalori ve protein ortalaması yemek kaydettiğin günlerden, adım ve su kayıt girdiğin günlerden hesaplanır. Oklar önceki döneme göre farkı gösterir.</div></div>
+  ${(() => { const ws = workoutWeeks(), tg = S.workout.days, cw = ws[ws.length - 1], mx = Math.max(tg, ...ws.map(w => w.n), 1);
+    return `<div class="card"><div class="row sp"><b>💪 Spor</b><span class="mu">Bu hafta ${cw.n} / ${tg} gün${cw.n >= tg ? " ✅" : ""}</span></div>
+    <div class="row" style="align-items:flex-end;gap:8px;margin-top:10px;height:80px">${ws.map((w, i) => `<div style="flex:1;text-align:center"><div style="height:${Math.round(w.n / mx * 50)}px;min-height:${w.n ? 4 : 0}px;background:${w.n >= tg ? "var(--g)" : "var(--bd)"};border-radius:4px"></div><small class="mu">${w.n}</small><br><small class="mu">${i === ws.length - 1 ? "bu hf." : shortDate(w.start)}</small></div>`).join("")}</div>
+    <div class="mu" style="margin-top:6px">Son 4 hafta · hedef: haftada ${tg} gün (Spor sekmesindeki ayardan). Bugün sekmesinde "spor yaptım" diye işaretlersin.</div></div>`; })()}
   <div class="card"><b>⚖️ Kilo</b>${wBlock}</div>
   ${list.length ? `<div class="card"><b>🗓 Günler</b><div class="mu">Bir güne dokunarak o günü aç, görüntüle veya düzenle.</div>
     ${shown.map(r => { const d = r.d, t = dayTotals(d); return `<div class="item" data-goday="${r.k}" style="cursor:pointer"><div>${dayLabel(r.k)} · ${shortDate(r.k)}<small>${isLogged(d) ? Math.round(t.kcal) + " kcal" : "yemek kaydı yok"}${d.steps ? " · " + d.steps + " adım" : ""}${d.water ? " · " + (d.water * 0.25).toFixed(1) + " L" : ""}</small></div><div>${d.weight ? d.weight + " kg " : ""}›</div></div>`; }).join("")}
@@ -593,6 +628,7 @@ const num = (v, d = 0) => Number.isFinite(+v) ? +v : d;
 function cleanDay(d) {
   const out = { meals: {}, water: num(d.water), weight: d.weight ? num(d.weight, null) : null, steps: num(d.steps), target: d.target ? num(d.target, null) : null };
   for (const [id] of MEALS) out.meals[id] = (Array.isArray(d.meals && d.meals[id]) ? d.meals[id] : []).filter(i => i && typeof i === "object").map(i => ({ name: String(i.name ?? "").slice(0, 120), desc: String(i.desc ?? "").slice(0, 120), kcal: num(i.kcal), p: num(i.p), c: num(i.c), f: num(i.f), ...(i.ai ? { ai: true } : {}), ...(typeof i.plan === "string" && MENUS.some(m => m.id === i.plan) ? { plan: i.plan } : {}) }));
+  if (d.workout) out.workout = true;
   if (d.supps && typeof d.supps === "object") out.supps = Object.fromEntries(Object.entries(d.supps).filter(([, v]) => v).map(([k]) => [String(k), true]));
   if (d.skipped && typeof d.skipped === "object") out.skipped = Object.fromEntries(Object.entries(d.skipped).filter(([k, v]) => v && MEALS.some(m => m[0] === k)).map(([k]) => [k, true]));
   return out;
@@ -624,7 +660,7 @@ function cleanImport(raw) {
   }
   return out;
 }
-const dayScore = d => Object.values(d.meals).reduce((a, m) => a + m.length, 0) + (d.weight ? 1 : 0) + (d.steps > 0 ? 1 : 0) + (d.water > 0 ? 1 : 0) + Object.keys(d.supps || {}).length;
+const dayScore = d => Object.values(d.meals).reduce((a, m) => a + m.length, 0) + (d.weight ? 1 : 0) + (d.steps > 0 ? 1 : 0) + (d.water > 0 ? 1 : 0) + Object.keys(d.supps || {}).length + (d.workout ? 1 : 0);
 function applyImport(inc, mode) {
   if (mode === "replace") S = { ...inc, lastBackup: S.lastBackup };
   else {
@@ -675,8 +711,10 @@ async function refreshCloudPanel() {
   if (!badge) return;
   try {
     const status = await cloudStatus();
-    badge.textContent = status.configured ? (status.user ? "Bağlı" : "Bağlı değil") : "Kurulum gerekli";
-    badge.classList.toggle("is-connected", !!status.user);
+    badge.textContent = !status.configured ? "Kurulum gerekli" : status.conflict ? "Çakışma var" : status.user ? "Bağlı · eşitleniyor" : "Bağlı değil";
+    badge.classList.toggle("is-connected", !!status.user && !status.conflict);
+    const conflictBox = $("#cloud-conflict");
+    if (conflictBox) conflictBox.hidden = !status.conflict;
     auth.hidden = !status.configured || !!status.user;
     connected.hidden = !status.user;
     if (!status.configured) { badge.title = "config.js dosyasına Supabase URL ve anon key eklenmeli"; auth.hidden = true; }
@@ -702,9 +740,18 @@ function renderProfile() {
   <div class="note">Bu hesaplamalar genel tahmindir, tıbbi tavsiye değildir. Sağlık sorunun varsa diyetisyen/doktora danış.</div></div>` : ""}
   ${S.customFoods.length ? `<div class="card"><b>💾 Kendi besinlerim</b><div class="mu" style="margin:4px 0 6px">Yazınca önce bunlar bulunur. Değerler 1 porsiyon içindir.</div>${S.customFoods.map((f, i) => `<div class="item"><div>${esc(f.a[0])}<small>${f.k[0]} kcal · P${f.k[1]} K${f.k[2]} Y${f.k[3]}</small></div><button class="del" data-cfdel="${i}">✕</button></div>`).join("")}</div>` : ""}
   <div class="card cloud-card"><div class="section-kicker">CİHAZLAR ARASI KORUMA</div><div class="row sp"><b>Bulut senkronizasyonu</b><span id="cloud-badge" class="status-pill">Kontrol ediliyor</span></div>
-    <p class="mu">Hesabınla giriş yaparak kayıtlarını güvenli şekilde kendi Supabase alanına yedekleyebilirsin. Oturum açtıktan sonra değişiklikler otomatik gönderilir. Diğer cihazda buluttan geri yüklemeyi sen başlatırsın.</p>
+    <p class="mu">Giriş yaptıktan sonra değişiklikler otomatik eşitlenir. Diğer cihazdaki yeni kayıtlar uygulama açıkken yaklaşık 20 saniyede bir kontrol edilir. Çakışma algılanırsa veri kaybını önlemek için aktarım durur.</p>
     <div id="cloud-auth-fields"><label>E-posta</label><input id="cloud-email" type="email" autocomplete="username" placeholder="E-posta adresin"><label>Şifre</label><input id="cloud-password" type="password" autocomplete="current-password" placeholder="En az 8 karakter"><div class="row cloud-actions"><button id="cloud-login">Giriş yap</button><button class="sec" id="cloud-register">Hesap oluştur</button></div></div>
-    <div id="cloud-connected" hidden><div class="cloud-user" id="cloud-user"></div><div class="row cloud-actions"><button id="cloud-upload">Bu cihazdan buluta gönder</button><button class="sec" id="cloud-download">Buluttan geri yükle</button></div><button class="text-button" id="cloud-logout">Oturumu kapat</button></div>
+    <div id="cloud-connected" hidden><div class="cloud-user" id="cloud-user"></div>
+<div id="cloud-conflict" class="note" hidden style="margin:10px 0">
+  <b>Senkronizasyon çakışması</b>
+  <div class="mu" style="margin:6px 0">Bu cihazda ve bulutta farklı kayıtlar var. İki sürüm de korunuyor. Birini seçmeden otomatik aktarım yapılmayacak.</div>
+  <div class="row cloud-actions">
+    <button class="sec" id="cloud-use-remote">Buluttaki sürümü kullan</button>
+    <button id="cloud-keep-local">Bu cihazdakini koru</button>
+  </div>
+  <div class="mu" style="margin-top:6px">"Bu cihazdakini koru" seçilirse mevcut bulut sürümü geçmiş yedeğe alınır, ardından bu cihazın verisi güncel sürüm olur.</div>
+</div><div class="row cloud-actions"><button id="cloud-upload">Bu cihazdan buluta gönder</button><button class="sec" id="cloud-download">Buluttan geri yükle</button></div><button class="text-button" id="cloud-logout">Oturumu kapat</button></div>
     <div class="mu cloud-foot">Bulut aktarımı için internet bağlantısı gerekir. Yerel kayıtların bulut hesabından bağımsız olarak cihazda tutulur. Hesap güvenliği Supabase kimlik doğrulaması ve veritabanı RLS kurallarıyla sağlanır.</div>
   </div>
   <div class="card"><b>💾 Yerel yedekleme</b>
@@ -719,8 +766,28 @@ function renderProfile() {
   $("#cloud-login").onclick = async () => { try { await cloudSignIn($("#cloud-email").value.trim(), $("#cloud-password").value); toast("Bulut hesabına giriş yapıldı"); refreshCloudPanel(); } catch (e) { toast(e.message || "Giriş yapılamadı"); } };
   $("#cloud-register").onclick = async () => { try { const r = await cloudSignUp($("#cloud-email").value.trim(), $("#cloud-password").value); toast(r.confirmation ? "E-posta doğrulaması gerekli; gelen kutunu kontrol et" : "Hesap oluşturuldu"); refreshCloudPanel(); } catch (e) { toast(e.message || "Hesap oluşturulamadı"); } };
   $("#cloud-logout").onclick = async () => { await cloudSignOut(); toast("Bulut oturumu kapatıldı"); refreshCloudPanel(); };
-  $("#cloud-upload").onclick = async () => { if (!confirm("Bu cihazdaki tüm Diyetim kayıtları buluttaki yedeğin üzerine yazılacak. Devam edilsin mi?")) return; try { await cloudUpload(S); toast("Cihaz verileri buluta gönderildi"); refreshCloudPanel(); } catch (e) { toast(e.message || "Buluta gönderilemedi"); } };
-  $("#cloud-download").onclick = async () => { if (!confirm("Buluttaki kayıtlar bu cihazdaki kayıtların üzerine yazılacak. Önce mevcut verilerini yedeklemek ister misin?")) return; try { const remote = await cloudDownload(); if (!remote) return toast("Bulutta henüz kayıt bulunmuyor"); S = { ...defaults, ...remote }; localStorage.setItem(KEY, JSON.stringify(S)); toast("Bulut yedeği geri yüklendi"); render(); refreshCloudPanel(); } catch (e) { toast(e.message || "Buluttan alınamadı"); } };
+  const useRemoteCloud = async () => {
+    if (!confirm("Buluttaki sürüm bu cihazdaki verilerin yerine geçecek. Önce bu cihazın JSON yedeğini almış olmalısın. Devam edilsin mi?")) return;
+    try {
+      const remote = await cloudDownload();
+      if (!remote) return toast("Bulutta henüz kayıt bulunmuyor");
+      S = { ...defaults, ...remote };
+      localStorage.setItem(KEY, JSON.stringify(S));
+      toast("Bulut sürümü bu cihaza alındı"); render(); refreshCloudPanel();
+    } catch (e) { toast(e.message || "Buluttan alınamadı"); }
+  };
+  $("#cloud-upload").onclick = async () => {
+    if (!confirm("Bu cihazdaki veriler buluta gönderilecek. Buluttaki mevcut sürüm önce yedek geçmişine alınacak. Devam edilsin mi?")) return;
+    try { await cloudKeepLocal(S); toast("Bu cihazın verisi buluta kaydedildi; önceki bulut sürümü yedeklendi"); refreshCloudPanel(); }
+    catch (e) { toast(e.message || "Buluta gönderilemedi"); }
+  };
+  $("#cloud-download").onclick = useRemoteCloud;
+  $("#cloud-use-remote").onclick = useRemoteCloud;
+  $("#cloud-keep-local").onclick = async () => {
+    if (!confirm("Bu cihazın verisi bulutun güncel sürümü olacak. Mevcut bulut sürümü yedek geçmişinde saklanacak. Devam edilsin mi?")) return;
+    try { await cloudKeepLocal(S); toast("Bu cihazın verisi buluta kaydedildi"); refreshCloudPanel(); }
+    catch (e) { toast(e.message || "Çakışma çözülemedi"); }
+  };
   $("#bk").onclick = () => exportBackup(false);
   if ($("#bks")) $("#bks").onclick = () => exportBackup(true);
   $("#impbtn").onclick = () => $("#impfile").click();

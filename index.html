@@ -3,25 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#16a34a">
+<meta name="theme-color" content="#4263eb">
+<meta name="description" content="Kişisel beslenme, öğün, su, egzersiz ve ilerleme takibi.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Diyetim">
+<meta name="color-scheme" content="light dark">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="style.css">
-<title>Diyetim</title>
+<title>Diyetim · Kişisel Sağlık Takibi</title>
 </head>
 <body>
 <main id="app"></main>
-<nav id="tabs">
-  <button data-tab="today" class="active">🍽️<span>Bugün</span></button>
-  <button data-tab="menu">📋<span>Menü</span></button>
-  <button data-tab="workout">💪<span>Spor</span></button>
-  <button data-tab="progress">📈<span>İlerleme</span></button>
-  <button data-tab="profile">👤<span>Profil</span></button>
+<nav id="tabs" aria-label="Ana gezinme">
+  <button data-tab="today" class="active" aria-label="Bugün">◉<span>Bugün</span></button>
+  <button data-tab="menu" aria-label="Menü">▤<span>Menü</span></button>
+  <button data-tab="workout" aria-label="Spor">⌁<span>Spor</span></button>
+  <button data-tab="progress" aria-label="İlerleme">↗<span>İlerleme</span></button>
+  <button data-tab="profile" aria-label="Profil">◎<span>Profil</span></button>
 </nav>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

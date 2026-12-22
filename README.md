@@ -1,22 +1,28 @@
-# Diyetim (PWA)
+# Diyetim – kişisel beslenme ve antrenman takibi
 
-Telefonda ve web'de çalışan kişisel kalori/diyet takip uygulaması. Derleme adımı yok; düz HTML/JS.
+Diyetim; günlük beslenme, su, adım, kilo, menü, alışveriş, egzersiz ve ilerleme takibi sunan kurulum gerektirmeyen bir PWA'dır.
 
-## Özellikler (v1)
-- Profil (boy, kilo, yaş, aktivite, hedef) → günlük kalori + makro + su hedefi
-- Yemek günlüğü: yazarak ("2 yumurta, 1 dilim ekmek"), fotoğrafla veya yapay zekâ tahminiyle
-- Kalan kalori, makro çubukları, su takibi, günlük kilo
-- Günlük profil kartı (PNG olarak indir)
-- Elindeki ekipmana göre evde spor programı (dışarı yürüyemiyorsan iç mekân kardiyo ekler)
+## Özellikler
+- Profil bilgilerine göre yaklaşık enerji ve makro hedefleri
+- Metin/fotoğraf üzerinden yapay zekâ destekli öğün tahmini (`/api/estimate`)
+- Günlük yemek, su, adım ve kilo kayıtları
+- Haftalık menü, tarif, alışveriş listesi ve buzdolabı modülleri
+- Ekipmana göre ev antrenmanı
+- İlerleme grafikleri ve JSON dosya yedekleme
+- Yerel kayıt + isteğe bağlı Supabase bulut yedekleme
+- Mobil uyumlu, yüklenebilir PWA
 
-Veriler cihazda (localStorage) saklanır.
+## Yayınlama
+1. Depoyu GitHub'a yükle ve Vercel'de içe aktar (Framework: Other, build komutu yok).
+2. Vercel Environment Variables bölümünde `GEMINI_API_KEY` tanımla (AI tahmini için).
+3. Bulut senkronizasyonu istiyorsan `config.js` dosyasına Supabase Project URL ve anon/publishable key gir.
+4. Supabase SQL Editor'de `supabase/schema.sql` dosyasını çalıştır.
+5. Vercel dağıtımını yenile.
 
-## Yayınlama (Vercel)
-1. Klasörü GitHub'a yükle, Vercel'de içe aktar (Framework: Other, build yok).
-2. Vercel > Settings > Environment Variables: `GEMINI_API_KEY`
-3. Telefonda siteyi aç → Paylaş → "Ana Ekrana Ekle".
+Ayrıntılı kurulum ve güvenlik notları: `README-SETUP.md`.
 
-Yerelde denemek: `npx vercel dev` (API de çalışır) ya da `npx serve` (yapay zekâ tahmini hariç).
+## Yerelde çalıştırma
+`npx vercel dev` ile API dahil çalıştırılabilir. Sadece statik sunucu kullanılırsa `/api/estimate` çalışmaz.
 
-## Sonraki adımlar
-Menü/tarif/alışveriş listesi, "buzdolabımdakiler", Supabase ile cihazlar arası senkron.
+## Veri notu
+Yerel veriler tarayıcının localStorage alanında tutulur. Bulut özelliği Supabase Auth ve RLS korumalı tek kullanıcı yedeği kullanır. Buluttan geri yükleme cihazdaki verilerin üzerine yazar; işlemden önce JSON yedeği alınması önerilir. Bulut depolama uçtan uca şifreli değildir.

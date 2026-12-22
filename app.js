@@ -1,6 +1,7 @@
 import { parseMeal, suggestFoods } from "./foods.js";
 import { EQUIPMENT, buildPlan } from "./workouts.js";
 import { MENUS, macros, amountText, DAYS, SLOTS, dietOk, autoWeek, dayKcal, shoppingList, menuKcal, ALL_ING, CAT_ORDER, catOf, plainName, fridgeMatches, reviseDay } from "./menus.js";
+import { cloudStatus, cloudSignIn, cloudSignUp, cloudSignOut, cloudUpload, cloudDownload, scheduleCloudUpload } from "./sync.js";
 
 const $ = s => document.querySelector(s);
 const KEY = "diyetim-v1";
@@ -11,7 +12,11 @@ const todayStr = () => dkey(new Date());
 // ---------- Durum ----------
 const defaults = { profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true, favorites: [], customFoods: [] };
 let S = (() => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { ...defaults }; } })();
-const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const save = () => {
+  S.localUpdatedAt = new Date().toISOString();
+  localStorage.setItem(KEY, JSON.stringify(S));
+  scheduleCloudUpload(S);
+};
 // Görüntülenen gün (Bugün ekranında ‹ › ile değişir)
 let viewDate = todayStr();
 const parseKey = k => new Date(k + "T12:00:00");
@@ -582,7 +587,7 @@ function renderProgress() {
 function backupNudge() {
   const n = Object.keys(S.days).filter(k => hasData(S.days[k])).length;
   const age = S.lastBackup ? (Date.now() - S.lastBackup) / 864e5 : Infinity;
-  return n >= 5 && age > 14 ? `<div class="note" style="margin:0 0 12px">💾 Verilerin sadece bu cihazda duruyor${S.lastBackup ? ` (son yedek ${Math.floor(age)} gün önce)` : " ve henüz yedek almadın"}. Profil sekmesinden yedeği indirebilirsin.</div>` : "";
+  return n >= 5 && age > 14 ? `<div class="note" style="margin:0 0 12px">💾 Yerel dosya yedeğini uzun süredir almadın${S.lastBackup ? ` (son yedek ${Math.floor(age)} gün önce)` : ""}. Bulut senkronizasyonu ayrıca etkinleştirilebilir; Profil sekmesinden JSON yedeği de indirebilirsin.</div>` : "";
 }
 const num = (v, d = 0) => Number.isFinite(+v) ? +v : d;
 function cleanDay(d) {
@@ -665,6 +670,20 @@ async function importBackup(file, mode) {
 
 // ---------- Profil ----------
 const canShareFiles = () => { try { return !!(navigator.canShare && navigator.share && navigator.canShare({ files: [new File(["{}"], "x.json", { type: "application/json" })] })); } catch { return false; } };
+async function refreshCloudPanel() {
+  const badge = $("#cloud-badge"), auth = $("#cloud-auth-fields"), connected = $("#cloud-connected"), user = $("#cloud-user");
+  if (!badge) return;
+  try {
+    const status = await cloudStatus();
+    badge.textContent = status.configured ? (status.user ? "Bağlı" : "Bağlı değil") : "Kurulum gerekli";
+    badge.classList.toggle("is-connected", !!status.user);
+    auth.hidden = !status.configured || !!status.user;
+    connected.hidden = !status.user;
+    if (!status.configured) { badge.title = "config.js dosyasına Supabase URL ve anon key eklenmeli"; auth.hidden = true; }
+    if (status.user) user.textContent = status.user.email || "Hesap bağlı";
+  } catch (e) { badge.textContent = "Bağlantı hatası"; }
+}
+
 function renderProfile() {
   const p = S.profile || { sex: "m", age: "", height: "", weight: "", activity: "1.375", goal: "lose" };
   const g = S.plan;
@@ -682,14 +701,26 @@ function renderProfile() {
   <div class="mu" style="margin-top:10px">Bazal metabolizma ${g.bmr} kcal, günlük harcama ~${g.tdee} kcal.</div>
   <div class="note">Bu hesaplamalar genel tahmindir, tıbbi tavsiye değildir. Sağlık sorunun varsa diyetisyen/doktora danış.</div></div>` : ""}
   ${S.customFoods.length ? `<div class="card"><b>💾 Kendi besinlerim</b><div class="mu" style="margin:4px 0 6px">Yazınca önce bunlar bulunur. Değerler 1 porsiyon içindir.</div>${S.customFoods.map((f, i) => `<div class="item"><div>${esc(f.a[0])}<small>${f.k[0]} kcal · P${f.k[1]} K${f.k[2]} Y${f.k[3]}</small></div><button class="del" data-cfdel="${i}">✕</button></div>`).join("")}</div>` : ""}
-  <div class="card"><b>💾 Yedekleme</b>
-    <div class="mu" style="margin:4px 0 10px">Verilerin yalnızca bu cihazın tarayıcısında durur; tarayıcı verisi silinirse kaybolur. ${S.lastBackup ? `Son yedek: ${new Date(S.lastBackup).toLocaleDateString("tr-TR", { day: "numeric", month: "long" })}.` : "Henüz yedek almadın."}</div>
+  <div class="card cloud-card"><div class="section-kicker">CİHAZLAR ARASI KORUMA</div><div class="row sp"><b>Bulut senkronizasyonu</b><span id="cloud-badge" class="status-pill">Kontrol ediliyor</span></div>
+    <p class="mu">Hesabınla giriş yaparak kayıtlarını güvenli şekilde kendi Supabase alanına yedekleyebilirsin. Oturum açtıktan sonra değişiklikler otomatik gönderilir. Diğer cihazda buluttan geri yüklemeyi sen başlatırsın.</p>
+    <div id="cloud-auth-fields"><label>E-posta</label><input id="cloud-email" type="email" autocomplete="username" placeholder="E-posta adresin"><label>Şifre</label><input id="cloud-password" type="password" autocomplete="current-password" placeholder="En az 8 karakter"><div class="row cloud-actions"><button id="cloud-login">Giriş yap</button><button class="sec" id="cloud-register">Hesap oluştur</button></div></div>
+    <div id="cloud-connected" hidden><div class="cloud-user" id="cloud-user"></div><div class="row cloud-actions"><button id="cloud-upload">Bu cihazdan buluta gönder</button><button class="sec" id="cloud-download">Buluttan geri yükle</button></div><button class="text-button" id="cloud-logout">Oturumu kapat</button></div>
+    <div class="mu cloud-foot">Bulut aktarımı için internet bağlantısı gerekir. Yerel kayıtların bulut hesabından bağımsız olarak cihazda tutulur. Hesap güvenliği Supabase kimlik doğrulaması ve veritabanı RLS kurallarıyla sağlanır.</div>
+  </div>
+  <div class="card"><b>💾 Yerel yedekleme</b>
+    <div class="mu" style="margin:4px 0 10px">JSON yedeği cihazına indirebilirsin. ${S.lastBackup ? `Son yedek: ${new Date(S.lastBackup).toLocaleDateString("tr-TR", { day: "numeric", month: "long" })}.` : "Henüz dosya yedeği almadın."}</div>
     <div class="row"><button id="bk" style="flex:1">⬇️ Yedeği indir</button>${canShareFiles() ? `<button class="sec" id="bks" style="flex:1">Paylaş / Dosyalara kaydet</button>` : ""}</div>
     <label>Yedekten yükle</label>
     <select id="impmode"><option value="merge">Birleştir (önerilen): mevcut verilerin korunur</option><option value="replace">Üzerine yaz: bu cihazdaki veriler silinir</option></select>
     <button class="sec" id="impbtn" style="width:100%;margin-top:8px">⬆️ Yedek dosyası seç (.json)</button><input type="file" id="impfile" accept="application/json,.json" hidden>
     <div class="mu" style="margin-top:8px">Yedek; profilini, tüm günlük kayıtlarını, takviyeleri ve ayarlarını içerir. Başka bir cihaza taşımak için de kullanabilirsin.</div></div>`;
   document.querySelectorAll("[data-cfdel]").forEach(el => el.onclick = () => { S.customFoods.splice(+el.dataset.cfdel, 1); save(); renderProfile(); });
+  refreshCloudPanel();
+  $("#cloud-login").onclick = async () => { try { await cloudSignIn($("#cloud-email").value.trim(), $("#cloud-password").value); toast("Bulut hesabına giriş yapıldı"); refreshCloudPanel(); } catch (e) { toast(e.message || "Giriş yapılamadı"); } };
+  $("#cloud-register").onclick = async () => { try { const r = await cloudSignUp($("#cloud-email").value.trim(), $("#cloud-password").value); toast(r.confirmation ? "E-posta doğrulaması gerekli; gelen kutunu kontrol et" : "Hesap oluşturuldu"); refreshCloudPanel(); } catch (e) { toast(e.message || "Hesap oluşturulamadı"); } };
+  $("#cloud-logout").onclick = async () => { await cloudSignOut(); toast("Bulut oturumu kapatıldı"); refreshCloudPanel(); };
+  $("#cloud-upload").onclick = async () => { if (!confirm("Bu cihazdaki tüm Diyetim kayıtları buluttaki yedeğin üzerine yazılacak. Devam edilsin mi?")) return; try { await cloudUpload(S); toast("Cihaz verileri buluta gönderildi"); refreshCloudPanel(); } catch (e) { toast(e.message || "Buluta gönderilemedi"); } };
+  $("#cloud-download").onclick = async () => { if (!confirm("Buluttaki kayıtlar bu cihazdaki kayıtların üzerine yazılacak. Önce mevcut verilerini yedeklemek ister misin?")) return; try { const remote = await cloudDownload(); if (!remote) return toast("Bulutta henüz kayıt bulunmuyor"); S = { ...defaults, ...remote }; localStorage.setItem(KEY, JSON.stringify(S)); toast("Bulut yedeği geri yüklendi"); render(); refreshCloudPanel(); } catch (e) { toast(e.message || "Buluttan alınamadı"); } };
   $("#bk").onclick = () => exportBackup(false);
   if ($("#bks")) $("#bks").onclick = () => exportBackup(true);
   $("#impbtn").onclick = () => $("#impfile").click();
@@ -697,6 +728,7 @@ function renderProfile() {
   $("#sv").onclick = () => {
     const np = { sex: $("#sex").value, age: +$("#age").value, height: +$("#height").value, weight: +$("#weight").value, activity: $("#activity").value, goal: $("#goal").value };
     if (!np.age || !np.height || !np.weight) return toast("Tüm alanları doldur");
+    if (np.age < 18 || np.age > 100 || np.height < 120 || np.height > 230 || np.weight < 30 || np.weight > 300) return toast("Yaş, boy veya kilo değerini kontrol et");
     S.profile = np; S.plan = { ...calcTargets(np), goal: np.goal }; save(); toast("Plan hazır"); tab = "today";
     document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === "today")); render();
   };

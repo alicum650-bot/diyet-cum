@@ -111,16 +111,17 @@ const WORD_NUM = { bir: 1, iki: 2, üç: 3, dört: 4, beş: 5 };
 
 // Tam eşleşme: besin adı (takma adlarından biri) tüm ifadeyi karşılamalı. Fazladan kelime varsa
 // ("ekmek arası tavuk", "yumurta salatası") besin sessizce yutulmaz; ifade `missing`e düşer ve yapay zekâya gider.
-function findFood(name) {
+function findFood(name, extra = []) {
   const words = name.split(/\s+/).filter(Boolean);
   while (words.length > 1 && FILLER.has(words[0])) words.shift();
   while (words.length > 1 && FILLER.has(words[words.length - 1])) words.pop();
   const n = words.join(" ");
-  return FOODS.find(f => f.a.includes(n)) || null;
+  return extra.find(f => f.a.includes(n)) || FOODS.find(f => f.a.includes(n)) || null;
 }
 
 // "2 yumurta, 150 g tavuk, 1 dilim ekmek" gibi metni parçalar. Bulunamayanları döndürür.
-export function parseMeal(text) {
+// extra: kullanıcının kendi besinleri (önce bunlara bakılır). pp:true ise k değerleri 100 g değil 1 porsiyon başınadır.
+export function parseMeal(text, extra = []) {
   const parts = text.split(/[,\n;+]| ve /).map(s => s.trim()).filter(Boolean);
   const found = [], missing = [];
   for (const p of parts) {
@@ -133,8 +134,14 @@ export function parseMeal(text) {
     const qty = m[1] ? parseFloat(m[1].replace(",", ".")) : 1;
     const unit = m[2] || "";
     const name = m[3].replace(/^(tane|adet)\s+/, "").trim();
-    const food = findFood(name);
+    const food = findFood(name, extra);
     if (!food) { missing.push(p); continue; }
+    if (food.pp) {
+      if (["g", "gr", "gram", "ml"].includes(unit)) { missing.push(p); continue; } // porsiyonluk besin gramla hesaplanamaz
+      const q = qty;
+      found.push({ name: food.n, grams: 0, unit: 1, unitName: "porsiyon", desc: `${q} ${unit || "porsiyon"}`, kcal: Math.round(food.k[0] * q), p: +(food.k[1] * q).toFixed(1), c: +(food.k[2] * q).toFixed(1), f: +(food.k[3] * q).toFixed(1) });
+      continue;
+    }
     const grams = ["g", "gr", "gram", "ml"].includes(unit) ? qty : qty * food.unit;
     const r = grams / 100;
     found.push({
@@ -144,4 +151,18 @@ export function parseMeal(text) {
     });
   }
   return { found, missing };
+}
+
+// Yazarken öneri: besin adı/takma adı sorguyla başlıyorsa (kullanıcının kendi besinleri önce)
+export function suggestFoods(q, extra = [], max = 6) {
+  q = norm(q); if (q.length < 2) return [];
+  const out = [];
+  for (const mode of ["startsWith", "includes"]) { // önce başı eşleşenler, sonra içinde geçenler
+    for (const f of [...extra, ...FOODS]) {
+      const al = f.a.find(a => a[mode](q));
+      if (al && !out.some(o => o.name === al)) out.push({ name: al, hint: f.pp ? "1 porsiyon" : `1 ${f.unitName}`, custom: !!f.pp });
+      if (out.length >= max) return out;
+    }
+  }
+  return out;
 }

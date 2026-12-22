@@ -1,4 +1,4 @@
-import { parseMeal } from "./foods.js";
+import { parseMeal, suggestFoods } from "./foods.js";
 import { EQUIPMENT, buildPlan } from "./workouts.js";
 import { MENUS, macros, amountText, DAYS, SLOTS, dietOk, autoWeek, dayKcal, shoppingList, menuKcal, ALL_ING, CAT_ORDER, catOf, plainName, fridgeMatches, reviseDay } from "./menus.js";
 
@@ -9,7 +9,7 @@ const dkey = n => `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0"
 const todayStr = () => dkey(new Date());
 
 // ---------- Durum ----------
-const defaults = { profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true, favorites: [] };
+const defaults = { profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true, favorites: [], customFoods: [] };
 let S = (() => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { ...defaults }; } })();
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 // Görüntülenen gün (Bugün ekranında ‹ › ile değişir)
@@ -273,6 +273,7 @@ function openAdd(mealId) {
     <label>Ne yedin? (örn: 2 yumurta, 150 g tavuk, 1 dilim ekmek)</label>
     <textarea id="txt" rows="3" placeholder="2 yumurta, 1 dilim ekmek, 5 zeytin"></textarea>
     <div class="row" style="margin-top:10px"><button id="go">Hesapla</button><button class="sec" id="photoBtn">📷 Fotoğraf</button><input id="photo" type="file" accept="image/*" capture="environment" hidden></div>
+    <div id="sug" class="chips" style="margin-top:8px"></div>
     <div class="mu" style="margin-top:8px">Listede olanlar anında hesaplanır; bulunamayanlar için yapay zekâ tahmini (✨) kullanılır.</div>
   </div>
   ${S.favorites.length ? `<div class="card"><b>⭐ Favorilerim</b>${S.favorites.map((f, i) => `<div class="item"><div>${esc(f.name)}<small>${esc(f.desc)} · ${f.kcal} kcal</small></div><div><button class="sec" data-favadd="${i}">+ Ekle</button> <button class="del" data-favdel="${i}">✕</button></div></div>`).join("")}</div>` : ""}
@@ -280,18 +281,46 @@ function openAdd(mealId) {
   $("#back").onclick = renderToday;
   document.querySelectorAll("[data-favadd]").forEach(el => el.onclick = () => { const { ...f } = S.favorites[+el.dataset.favadd]; day().meals[mealId].push(f); save(); toast("Eklendi"); renderToday(); });
   document.querySelectorAll("[data-favdel]").forEach(el => el.onclick = () => { S.favorites.splice(+el.dataset.favdel, 1); save(); openAdd(mealId); });
+  $("#txt").oninput = () => {
+    const v = $("#txt").value, cut = Math.max(v.lastIndexOf(","), v.lastIndexOf("\n"), v.lastIndexOf(";"), v.lastIndexOf("+")), seg = v.slice(cut + 1);
+    const m = seg.match(/^(\s*(?:\d+(?:[.,]\d+)?\s*)?(?:(?:gram|gr|g|ml|adet|dilim|kase|bardak|porsiyon|yemek kaşığı|tatlı kaşığı|kutu|fincan|kare|ölçek)\s+)?)(.*)$/i);
+    const sg = suggestFoods(m[2].trim(), S.customFoods);
+    $("#sug").innerHTML = sg.map((x, i) => `<button class="chip" data-sg="${i}">${x.custom ? "💾 " : ""}${esc(x.name)} <span class="mu">· ${x.hint}</span></button>`).join("");
+    document.querySelectorAll("[data-sg]").forEach(b => b.onclick = () => {
+      const x = sg[+b.dataset.sg], lead = m[1].trim();
+      $("#txt").value = v.slice(0, cut + 1) + (cut >= 0 ? " " : "") + (lead ? lead + " " : "") + x.name + ", ";
+      $("#sug").innerHTML = ""; $("#txt").focus();
+    });
+  };
   let pending = [];
   const showRes = (items, note = "") => {
     pending = items;
-    const t = sum(items);
-    $("#res").innerHTML = `<div class="card"><b>Sonuç</b>${note}
-      ${items.map(it => `<div class="item"><div>${esc(it.name)}${it.ai ? " ✨" : ""}<small>${esc(it.desc)} · P${it.p} K${it.c} Y${it.f}</small></div><div>${it.kcal} kcal</div></div>`).join("")}
-      <div class="row sp" style="margin-top:10px"><b>Toplam ${Math.round(t.kcal)} kcal</b><button id="ok">Günlüğe ekle</button></div></div>`;
-    $("#ok").onclick = () => { day().meals[mealId].push(...pending); save(); toast("Eklendi"); renderToday(); };
+    const draw = () => {
+      const t = sum(pending);
+      $("#res").innerHTML = `<div class="card"><b>Sonuç</b>${note}
+      ${pending.map((it, i) => it.ai ? `<div class="item" style="display:block"><div>${esc(it.name)} ✨<small>${esc(it.desc)} · tahmin, düzenleyebilirsin</small></div>
+        <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px">${[["kcal", "kcal"], ["p", "P"], ["c", "K"], ["f", "Y"]].map(([k, l]) => `<label style="flex:1;min-width:60px;margin:0"><span class="mu">${l}</span><input type="number" inputmode="decimal" step="any" min="0" data-ed="${i}:${k}" value="${it[k]}"></label>`).join("")}</div>
+        <div class="row" style="margin-top:6px"><button class="sec" data-save="${i}" ${it.saved ? "disabled" : ""}>${it.saved ? "✓ Listemde" : "💾 Kendi listeme kaydet"}</button></div></div>`
+        : `<div class="item"><div>${esc(it.name)}<small>${esc(it.desc)} · P${it.p} K${it.c} Y${it.f}</small></div><div>${it.kcal} kcal</div></div>`).join("")}
+      <div class="row sp" style="margin-top:10px"><b id="tot">Toplam ${Math.round(t.kcal)} kcal</b><button id="ok">Günlüğe ekle</button></div></div>`;
+      document.querySelectorAll("[data-ed]").forEach(el => el.oninput = () => {
+        const [i, k] = el.dataset.ed.split(":"), v = Math.max(0, parseFloat(el.value) || 0);
+        pending[+i][k] = k === "kcal" ? Math.round(v) : +v.toFixed(1); pending[+i].saved = false;
+        $("#tot").textContent = `Toplam ${Math.round(sum(pending).kcal)} kcal`;
+      });
+      document.querySelectorAll("[data-save]").forEach(el => el.onclick = () => {
+        const it = pending[+el.dataset.save], al = it.name.toLocaleLowerCase("tr").trim();
+        if (!al || !(it.kcal > 0)) return toast("Önce kaloriyi gir");
+        S.customFoods = [{ n: it.name, a: [al], k: [it.kcal, it.p, it.c, it.f], unit: 1, unitName: "porsiyon", pp: true }, ...S.customFoods.filter(f => !f.a.includes(al))].slice(0, 100);
+        it.saved = true; save(); toast(`"${al}" listene eklendi (1 porsiyon)`); draw();
+      });
+      $("#ok").onclick = () => { day().meals[mealId].push(...pending.map(({ saved, ...i }) => i)); save(); toast("Eklendi"); renderToday(); };
+    };
+    draw();
   };
   $("#go").onclick = async () => {
     const text = $("#txt").value.trim(); if (!text) return;
-    const { found, missing } = parseMeal(text);
+    const { found, missing } = parseMeal(text, S.customFoods);
     let items = [...found], note = "";
     if (missing.length) {
       $("#go").disabled = true; $("#go").textContent = "Tahmin ediliyor…";
@@ -578,6 +607,7 @@ function cleanImport(raw) {
   const w = data.workout || {};
   out.workout = { days: [2, 3, 4, 5].includes(+w.days) ? +w.days : 3, level: ["beginner", "intermediate", "advanced"].includes(w.level) ? w.level : "beginner", walkOutside: !!w.walkOutside };
   out.favorites = Array.isArray(data.favorites) ? data.favorites.filter(i => i && typeof i === "object" && i.name).slice(0, 40).map(i => ({ name: String(i.name).slice(0, 120), desc: String(i.desc ?? "").slice(0, 120), kcal: num(i.kcal), p: num(i.p), c: num(i.c), f: num(i.f), ...(i.ai ? { ai: true } : {}) })) : [];
+  out.customFoods = Array.isArray(data.customFoods) ? data.customFoods.filter(f => f && f.pp && Array.isArray(f.a) && f.a[0] && Array.isArray(f.k) && f.k.length === 4).slice(0, 100).map(f => ({ n: String(f.n || f.a[0]).slice(0, 80), a: f.a.slice(0, 4).map(x => String(x).toLocaleLowerCase("tr").slice(0, 80)), k: f.k.map(x => num(x)), unit: 1, unitName: "porsiyon", pp: true })) : [];
   out.planDiet = DIETS.some(([v]) => v === data.planDiet) ? data.planDiet : "all";
   out.snacks = typeof data.snacks === "boolean" ? data.snacks : true;
   out.stepCredit = [0, 50, 100].includes(+data.stepCredit) ? +data.stepCredit : 50;
@@ -601,7 +631,9 @@ function applyImport(inc, mode) {
     for (const x of inc.supps) if (!supps.some(y => y.name === x.name && y.time === x.time)) supps.push(x);
     const favorites = [...(S.favorites || [])];
     for (const f of inc.favorites) if (!favorites.some(y => favKey(y) === favKey(f))) favorites.push(f);
-    S = { ...base, days, supps, favorites: favorites.slice(0, 40), lastBackup: S.lastBackup };
+    const customFoods = [...(S.customFoods || [])];
+    for (const f of inc.customFoods) if (!customFoods.some(y => y.a[0] === f.a[0])) customFoods.push(f);
+    S = { ...base, days, supps, favorites: favorites.slice(0, 40), customFoods: customFoods.slice(0, 100), lastBackup: S.lastBackup };
   }
   pruneEmpty(); save(); viewDate = todayStr();
 }
@@ -649,6 +681,7 @@ function renderProfile() {
   ${g ? `<div class="card"><b>Günlük hedeflerin</b><div class="macros"><div><b>${g.kcal}</b>kcal</div><div><b>${g.protein} g</b>Protein</div><div><b>${g.carb} g</b>Karbonhidrat</div><div><b>${g.fat} g</b>Yağ</div><div><b>${g.water} L</b>Su</div><div><b>${g.bmi}</b>VKİ</div></div>
   <div class="mu" style="margin-top:10px">Bazal metabolizma ${g.bmr} kcal, günlük harcama ~${g.tdee} kcal.</div>
   <div class="note">Bu hesaplamalar genel tahmindir, tıbbi tavsiye değildir. Sağlık sorunun varsa diyetisyen/doktora danış.</div></div>` : ""}
+  ${S.customFoods.length ? `<div class="card"><b>💾 Kendi besinlerim</b><div class="mu" style="margin:4px 0 6px">Yazınca önce bunlar bulunur. Değerler 1 porsiyon içindir.</div>${S.customFoods.map((f, i) => `<div class="item"><div>${esc(f.a[0])}<small>${f.k[0]} kcal · P${f.k[1]} K${f.k[2]} Y${f.k[3]}</small></div><button class="del" data-cfdel="${i}">✕</button></div>`).join("")}</div>` : ""}
   <div class="card"><b>💾 Yedekleme</b>
     <div class="mu" style="margin:4px 0 10px">Verilerin yalnızca bu cihazın tarayıcısında durur; tarayıcı verisi silinirse kaybolur. ${S.lastBackup ? `Son yedek: ${new Date(S.lastBackup).toLocaleDateString("tr-TR", { day: "numeric", month: "long" })}.` : "Henüz yedek almadın."}</div>
     <div class="row"><button id="bk" style="flex:1">⬇️ Yedeği indir</button>${canShareFiles() ? `<button class="sec" id="bks" style="flex:1">Paylaş / Dosyalara kaydet</button>` : ""}</div>
@@ -656,6 +689,7 @@ function renderProfile() {
     <select id="impmode"><option value="merge">Birleştir (önerilen): mevcut verilerin korunur</option><option value="replace">Üzerine yaz: bu cihazdaki veriler silinir</option></select>
     <button class="sec" id="impbtn" style="width:100%;margin-top:8px">⬆️ Yedek dosyası seç (.json)</button><input type="file" id="impfile" accept="application/json,.json" hidden>
     <div class="mu" style="margin-top:8px">Yedek; profilini, tüm günlük kayıtlarını, takviyeleri ve ayarlarını içerir. Başka bir cihaza taşımak için de kullanabilirsin.</div></div>`;
+  document.querySelectorAll("[data-cfdel]").forEach(el => el.onclick = () => { S.customFoods.splice(+el.dataset.cfdel, 1); save(); renderProfile(); });
   $("#bk").onclick = () => exportBackup(false);
   if ($("#bks")) $("#bks").onclick = () => exportBackup(true);
   $("#impbtn").onclick = () => $("#impfile").click();

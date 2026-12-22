@@ -18,7 +18,7 @@ export const FOODS = [
   { n: "domates", a: ["domates"], k: [18, 0.9, 3.9, 0.2], unit: 120, unitName: "adet" },
   { n: "salatalık", a: ["salatalık"], k: [15, 0.7, 3.6, 0.1], unit: 100, unitName: "adet" },
   { n: "marul", a: ["marul", "yeşil salata"], k: [15, 1.4, 2.9, 0.2], unit: 50, unitName: "porsiyon" },
-  { n: "tavuk göğsü (pişmiş)", a: ["tavuk", "tavuk göğsü", "izgara tavuk"], k: [165, 31, 0, 3.6], unit: 100, unitName: "porsiyon" },
+  { n: "tavuk göğsü (pişmiş)", a: ["tavuk", "tavuk göğsü", "izgara tavuk", "ızgara tavuk"], k: [165, 31, 0, 3.6], unit: 100, unitName: "porsiyon" },
   { n: "dana kıyma (pişmiş)", a: ["kıyma", "dana kıyma"], k: [250, 26, 0, 15], unit: 100, unitName: "porsiyon" },
   { n: "köfte", a: ["köfte"], k: [230, 17, 6, 15], unit: 40, unitName: "adet" },
   { n: "ton balığı (konserve, süzülmüş)", a: ["ton balığı", "ton"], k: [116, 26, 0, 1], unit: 80, unitName: "porsiyon" },
@@ -104,19 +104,36 @@ export const FOODS = [
 
 const norm = s => s.toLocaleLowerCase("tr").trim();
 
+// Besinin hesabını değiştirmeyen kelimeler: baştan/sondan atılır ("ızgara tavuk" -> "tavuk")
+const FILLER = new Set(["pişmiş", "haşlanmış", "ızgara", "taze", "küçük", "büyük", "orta", "tane", "adet", "az", "bol"]);
+const UNITS = "gram|gr|g|ml|adet|dilim|kase|bardak|porsiyon|yemek kaşığı|tatlı kaşığı|kutu|fincan|kare|ölçek";
+const WORD_NUM = { bir: 1, iki: 2, üç: 3, dört: 4, beş: 5 };
+
+// Tam eşleşme: besin adı (takma adlarından biri) tüm ifadeyi karşılamalı. Fazladan kelime varsa
+// ("ekmek arası tavuk", "yumurta salatası") besin sessizce yutulmaz; ifade `missing`e düşer ve yapay zekâya gider.
+function findFood(name) {
+  const words = name.split(/\s+/).filter(Boolean);
+  while (words.length > 1 && FILLER.has(words[0])) words.shift();
+  while (words.length > 1 && FILLER.has(words[words.length - 1])) words.pop();
+  const n = words.join(" ");
+  return FOODS.find(f => f.a.includes(n)) || null;
+}
+
 // "2 yumurta, 150 g tavuk, 1 dilim ekmek" gibi metni parçalar. Bulunamayanları döndürür.
 export function parseMeal(text) {
   const parts = text.split(/[,\n;+]| ve /).map(s => s.trim()).filter(Boolean);
   const found = [], missing = [];
   for (const p of parts) {
-        const m = norm(p).match(/^(\d+(?:[.,]\d+)?)?\s*((?:gram|gr|g|ml|adet|dilim|kase|bardak|porsiyon|yemek kaşığı|tatlı kaşığı|kutu|fincan|kare|ölçek)(?=\s|$))?\s*(.+)$/);
+    // "bir bardak süt" -> "1 bardak süt"; "yarım bardak süt" -> "0.5 bardak süt" ("yarım ekmek" belirsiz, dokunulmaz)
+    const t = norm(p)
+      .replace(new RegExp(`^yarım\\s+(?=(?:${UNITS})(?:\\s|$))`), "0.5 ")
+      .replace(/^(bir|iki|üç|dört|beş)\s+/, (_, w) => WORD_NUM[w] + " ");
+    const m = t.match(new RegExp(`^(\\d+(?:[.,]\\d+)?)?\\s*((?:${UNITS})(?=\\s|$))?\\s*(.+)$`));
     if (!m) { missing.push(p); continue; }
     const qty = m[1] ? parseFloat(m[1].replace(",", ".")) : 1;
     const unit = m[2] || "";
     const name = m[3].replace(/^(tane|adet)\s+/, "").trim();
-    // En uzun eşleşen takma adı seçer ("yumurta akı", "yumurta"dan önce gelir)
-    let food = null, best = 0;
-    for (const f of FOODS) for (const al of f.a) if ((name === al || name.startsWith(al)) && al.length > best) { food = f; best = al.length; }
+    const food = findFood(name);
     if (!food) { missing.push(p); continue; }
     const grams = ["g", "gr", "gram", "ml"].includes(unit) ? qty : qty * food.unit;
     const r = grams / 100;

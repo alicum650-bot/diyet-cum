@@ -9,7 +9,7 @@ const dkey = n => `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0"
 const todayStr = () => dkey(new Date());
 
 // ---------- Durum ----------
-const defaults = { profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null };
+const defaults = { profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true };
 let S = (() => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { ...defaults }; } })();
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 // Görüntülenen gün (Bugün ekranında ‹ › ile değişir)
@@ -43,6 +43,11 @@ export function calcTargets(p) {
 }
 // Adım -> yakılan kalori (kabaca: 70 kg için adım başına ~0.04 kcal, kiloyla orantılı)
 const stepKcal = (steps, kg) => Math.round(steps * kg * 0.00057);
+// O günkü (yoksa ondan önceki en son kayıtlı) kilo; hiç yoksa profildeki kilo
+function weightOn(k) {
+  const ks = Object.keys(S.days).filter(x => x <= k && S.days[x].weight > 0).sort();
+  return ks.length ? S.days[ks[ks.length - 1]].weight : S.profile.weight;
+}
 const sum = (items) => items.reduce((a, i) => ({ kcal: a.kcal + i.kcal, p: a.p + i.p, c: a.c + i.c, f: a.f + i.f }), { kcal: 0, p: 0, c: 0, f: 0 });
 const dayTotals = d => sum(Object.values(d.meals).flat());
 
@@ -74,7 +79,7 @@ function renderToday() {
   const base = d.target || g.kcal;
   const prevD = S.days[shiftKey(viewDate, -1)];
   const cmp = isLogged(prevD) ? (() => { const pk = Math.round(dayTotals(prevD).kcal), df = Math.round(t.kcal) - pk; return `<div class="mu" style="margin-top:8px">${dayLabel(shiftKey(viewDate, -1))}: ${pk} kcal${isLogged(d) ? ` (${df > 0 ? "▲ +" : df < 0 ? "▼ " : "= "}${df || ""})` : ""}</div>`; })() : "";
-  const burned = stepKcal(d.steps || 0, S.profile.weight);
+  const burned = stepKcal(d.steps || 0, weightOn(viewDate));
   const bonus = Math.round(burned * S.stepCredit / 100);
   const budget = base + bonus;
   const left = Math.round(budget - t.kcal), pct = Math.min(100, Math.round((t.kcal / budget) * 100));
@@ -181,7 +186,7 @@ function suppCard(d) {
 function balanceCard(d, left) {
   d.skipped ||= {};
   const empty = MEALS.map(m => m[0]).filter(id => !d.meals[id].length && !d.skipped[id]);
-  const rv = reviseDay({ remaining: left, slots: empty, diet: menuF.planDiet });
+  const rv = reviseDay({ remaining: left, slots: empty, diet: S.planDiet });
   const eaten = MEALS.some(([id]) => d.meals[id].length);
   const skipped = Object.keys(d.skipped).length;
   const sorry = `<div class="row" style="margin-top:8px;flex-wrap:wrap"><input id="qkn" placeholder="Ne yedin? (örn. döner)" style="flex:2;min-width:120px"><input id="qkc" type="number" inputmode="numeric" placeholder="kcal" style="flex:1;min-width:70px"><select id="qkm" style="flex:1;min-width:90px">${MEALS.map(([id, n]) => `<option value="${id}">${n}</option>`).join("")}</select></div><button id="qk" style="width:100%;margin-top:8px">Dışarıda yedim, ekle</button>`;
@@ -199,6 +204,31 @@ function balanceCard(d, left) {
     body += `<div class="mu" style="margin-top:8px">Tüm öğünler tamam. ✅</div>`;
   }
   return `<div class="card"><b>⚖️ Günü dengele</b><div class="mu" style="margin-top:2px">Dışarıda yediysen veya öğün atladıysan günün kalanını yeniden düzenlerim.</div>${body}<details style="margin-top:10px"><summary class="mu" style="cursor:pointer">🍔 Planda olmayan bir şey yedim</summary>${sorry}</details></div>`;
+}
+
+// ---------- Yapay zekâ tahmini (sunucu: /api/estimate) ----------
+async function callEstimate(payload) {
+  let r;
+  try { r = await fetch("/api/estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }); }
+  catch { throw new Error(location.protocol === "file:" || location.hostname === "localhost" ? "Yapay zekâ sadece yayınlanmış sitede çalışır (Vercel adresinden aç)" : "Sunucuya ulaşılamadı (internet bağlantını veya reklam engelleyiciyi kontrol et)"); }
+  const txt = await r.text(); let j;
+  try { j = JSON.parse(txt); } catch { throw new Error(`Sunucu beklenmeyen yanıt verdi (HTTP ${r.status}). ${txt.replace(/\s+/g, " ").slice(0, 80)}`); }
+  if (!Array.isArray(j.items)) throw new Error((j.error || "hata") + (j.detail ? ": " + j.detail : ""));
+  return j.items;
+}
+// Telefon fotoğrafları birkaç MB olur; sunucu sınırı (~4,5 MB) için küçültüp JPEG'e çevirir
+function shrinkImage(file, max = 1280) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); resolve(c.toDataURL("image/jpeg", 0.8).split(",")[1]);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Fotoğraf okunamadı")); };
+    img.src = url;
+  });
 }
 
 // ---------- Yemek ekleme ----------
@@ -229,9 +259,7 @@ function openAdd(mealId) {
     if (missing.length) {
       $("#go").disabled = true; $("#go").textContent = "Tahmin ediliyor…";
       try {
-        const r = await fetch("/api/estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: missing.join(", ") }) });
-        const j = await r.json();
-        if (j.items) items.push(...j.items); else throw new Error((j.error || "hata") + (j.detail ? ": " + j.detail : ""));
+        items.push(...await callEstimate({ text: missing.join(", ") }));
       } catch (e) { note = `<div class="note">Şunlar hesaplanamadı: ${esc(missing.join(", "))}. (${esc(e.message)})</div>`; }
       $("#go").disabled = false; $("#go").textContent = "Hesapla";
     }
@@ -243,11 +271,7 @@ function openAdd(mealId) {
     const f = e.target.files[0]; if (!f) return;
     $("#res").innerHTML = `<div class="card">Fotoğraf analiz ediliyor…</div>`;
     try {
-      const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result.split(",")[1]); fr.readAsDataURL(f); });
-      const r = await fetch("/api/estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: b64, mime: f.type }) });
-      const j = await r.json();
-      if (!j.items) throw new Error((j.error || "hata") + (j.detail ? ": " + j.detail : ""));
-      showRes(j.items, `<div class="note">Fotoğraftan tahmin; porsiyonları kontrol et.</div>`);
+      showRes(await callEstimate({ image: await shrinkImage(f), mime: "image/jpeg" }), `<div class="note">Fotoğraftan tahmin; porsiyonları kontrol et.</div>`);
     } catch (err) { $("#res").innerHTML = `<div class="note">Analiz başarısız: ${esc(err.message)}</div>`; }
   };
 }
@@ -255,24 +279,25 @@ function openAdd(mealId) {
 // ---------- Günlük profil kartı (PNG) ----------
 function dailyCard() {
   const g = S.plan, d = day(), t = dayTotals(d);
+  const base = d.target || g.kcal, wt = weightOn(viewDate);
   const c = document.createElement("canvas"); c.width = 1080; c.height = 1350;
   const x = c.getContext("2d");
   x.fillStyle = "#16a34a"; x.fillRect(0, 0, 1080, 1350);
   x.fillStyle = "#fff"; x.font = "bold 64px system-ui"; x.fillText("Günlük Kart", 70, 120);
   x.font = "36px system-ui"; x.fillText(parseKey(viewDate).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" }), 70, 175);
-  x.font = "bold 150px system-ui"; x.fillText(String(g.kcal), 70, 380);
-  x.font = "40px system-ui"; x.fillText("kcal bugünkü hedef", 70, 440);
+  x.font = "bold 150px system-ui"; x.fillText(String(base), 70, 380);
+  x.font = "40px system-ui"; x.fillText("kcal günlük hedef", 70, 440);
   const rows = [["Protein", g.protein + " g"], ["Karbonhidrat", g.carb + " g"], ["Yağ", g.fat + " g"], ["Su", g.water + " L"]];
   rows.forEach(([k, v], i) => { x.font = "42px system-ui"; x.fillText(k, 70, 560 + i * 90); x.font = "bold 46px system-ui"; x.textAlign = "right"; x.fillText(v, 1010, 560 + i * 90); x.textAlign = "left"; });
-  x.font = "38px system-ui"; const bn = Math.round(stepKcal(d.steps || 0, S.profile.weight) * S.stepCredit / 100);
-  x.fillText(`Yenen: ${Math.round(t.kcal)} · Kalan: ${g.kcal + bn - Math.round(t.kcal)} kcal`, 70, 1000);
+  x.font = "38px system-ui"; const bn = Math.round(stepKcal(d.steps || 0, wt) * S.stepCredit / 100);
+  x.fillText(`Yenen: ${Math.round(t.kcal)} · Kalan: ${base + bn - Math.round(t.kcal)} kcal`, 70, 1000);
   x.font = "34px system-ui"; x.fillText(`Adım: ${d.steps || 0} (+${bn} kcal bütçe)`, 70, 1130);
-  x.font = "34px system-ui"; x.fillText(`Kilo: ${S.profile.weight} kg · Hedef: ${{ lose: "Kilo ver", keep: "Koru", gain: "Kilo al" }[S.profile.goal]}`, 70, 1070);
+  x.font = "34px system-ui"; x.fillText(`Kilo: ${wt} kg · Hedef: ${{ lose: "Kilo ver", keep: "Koru", gain: "Kilo al" }[S.profile.goal]}`, 70, 1070);
   const a = document.createElement("a"); a.download = `gunluk-kart-${viewDate}.png`; a.href = c.toDataURL("image/png"); a.click();
 }
 
 // ---------- Menü ----------
-let menuF = { meal: "all", diet: "all", view: "list", planDiet: "all", snacks: true };
+let menuF = { meal: "all", diet: "all", view: "list" };
 const DIETS = [["all", "Hepsi"], ["vegan", "Vegan"], ["vejetaryen", "Vejetaryen"], ["glutensiz", "Glütensiz"], ["laktozsuz", "Laktozsuz"], ["keto", "Ketojenik"], ["akdeniz", "Akdeniz"]];
 const mealName = id => MEALS.find(m => m[0] === id)[1];
 const viewBar = () => `<div class="chips" style="margin-bottom:12px">${[["list", "Menüler"], ["week", "Haftalık plan"], ["shop", "🛒 Alışveriş"], ["fridge", "🧊 Buzdolabı"]].map(([v, l]) => `<button class="chip ${menuF.view === v ? "on" : ""}" data-view="${v}">${l}</button>`).join("")}</div>`;
@@ -283,8 +308,8 @@ function renderWeek() {
   const opts = (slot, cur) => `<option value="">—</option>` + MENUS.filter(m => m.meal === slot).map(m => `<option value="${m.id}" ${cur === m.id ? "selected" : ""}>${m.name} (${Math.round(menuKcal(m.id) * S.weekScale)})</option>`).join("");
   $("#app").innerHTML = `<h1>Menüler</h1>${viewBar()}
   <div class="card"><b>Haftalık plan oluştur</b>
-    <div class="grid2"><div><label>Diyet tipi</label><select id="pd">${DIETS.map(([v, l]) => `<option value="${v}" ${menuF.planDiet === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-    <div><label>Ara öğün</label><select id="ps"><option value="1" ${menuF.snacks ? "selected" : ""}>Olsun</option><option value="0" ${menuF.snacks ? "" : "selected"}>Olmasın</option></select></div></div>
+    <div class="grid2"><div><label>Diyet tipi</label><select id="pd">${DIETS.map(([v, l]) => `<option value="${v}" ${S.planDiet === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div><label>Ara öğün</label><select id="ps"><option value="1" ${S.snacks ? "selected" : ""}>Olsun</option><option value="0" ${S.snacks ? "" : "selected"}>Olmasın</option></select></div></div>
     <button id="gen" style="width:100%;margin-top:12px">${w ? "Haftayı yeniden oluştur" : "Haftayı oluştur"}</button>
     <div class="mu" style="margin-top:6px">Günlük hedefin (${tgt} kcal) ve diyet tipine göre menüleri seçer, tekrarı azaltır. Aşağıdan istediğin öğünü değiştirebilirsin.</div></div>
   ${w ? `<div class="card"><div class="row sp"><b>Porsiyon çarpanı</b><select id="sc" style="width:auto">${[0.75, 1, 1.25, 1.5].map(v => `<option value="${v}" ${S.weekScale === v ? "selected" : ""}>×${v}</option>`).join("")}</select></div>
@@ -292,12 +317,12 @@ function renderWeek() {
   ${w.map((d, i) => { const k = dayKcal(d, S.weekScale); return `<div class="card"><div class="row sp"><b>${DAYS[i]}</b><span class="mu" style="${Math.abs(k - tgt) > tgt * 0.15 ? "color:var(--c)" : ""}">≈ ${k} / ${tgt} kcal</span></div>
     ${SLOTS.map(sl => `<label>${mealName(sl)}</label><select data-ds="${i}:${sl}">${opts(sl, d[sl])}</select>`).join("")}</div>`; }).join("")}` : ""}`;
   bindViews();
-  $("#pd").onchange = e => { menuF.planDiet = e.target.value; };
-  $("#ps").onchange = e => { menuF.snacks = e.target.value === "1"; };
+  $("#pd").onchange = e => { S.planDiet = e.target.value; save(); };
+  $("#ps").onchange = e => { S.snacks = e.target.value === "1"; save(); };
   $("#gen").onclick = () => {
-    const r = autoWeek({ target: tgt, diet: menuF.planDiet, snacks: menuF.snacks });
+    const r = autoWeek({ target: tgt, diet: S.planDiet, snacks: S.snacks });
     S.week = r.week; S.weekScale = r.scale; S.checked = {}; save();
-    const missing = SLOTS.filter(sl => r.week.every(d => !d[sl]) && (sl !== "ara" || menuF.snacks)).map(mealName);
+    const missing = SLOTS.filter(sl => r.week.every(d => !d[sl]) && (sl !== "ara" || S.snacks)).map(mealName);
     toast(missing.length ? `${missing.join(", ")} için bu diyette menü yok` : "Hafta hazır"); renderWeek();
   };
   if (w) {
@@ -515,6 +540,8 @@ function cleanImport(raw) {
   out.equipment = Array.isArray(data.equipment) ? data.equipment.filter(x => EQUIPMENT.some(e => e.id === x)) : defaults.equipment;
   const w = data.workout || {};
   out.workout = { days: [2, 3, 4, 5].includes(+w.days) ? +w.days : 3, level: ["beginner", "intermediate", "advanced"].includes(w.level) ? w.level : "beginner", walkOutside: !!w.walkOutside };
+  out.planDiet = DIETS.some(([v]) => v === data.planDiet) ? data.planDiet : "all";
+  out.snacks = typeof data.snacks === "boolean" ? data.snacks : true;
   out.stepCredit = [0, 50, 100].includes(+data.stepCredit) ? +data.stepCredit : 50;
   out.supps = Array.isArray(data.supps) ? data.supps.filter(x => x && x.name && /^\d{2}:\d{2}$/.test(String(x.time))).map(x => ({ id: String(x.id || "s" + Math.random().toString(36).slice(2)).slice(0, 40), name: String(x.name).slice(0, 60), time: String(x.time) })) : [];
   out.fridge = Array.isArray(data.fridge) ? data.fridge.filter(x => ALL_ING.includes(x)) : [];

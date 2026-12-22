@@ -112,6 +112,12 @@ function planned(slot, d) {
   if (!m || d.meals[slot].some(i => i.plan === m.id)) return null;
   return m;
 }
+// Dairesel gösterge: pct 0-100+, renkler CSS rengi
+function ringSvg(size, stroke, pct, color, track) {
+  const r = (size - stroke) / 2, C = 2 * Math.PI * r, off = C * (1 - Math.min(Math.max(pct, 0), 100) / 100);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${track}" stroke-width="${stroke}"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/></svg>`;
+}
+const MEAL_ICON = { kahvalti: "🥣", ogle: "🥗", aksam: "🍽️", ara: "🍎" };
 function renderToday() {
   const d = day(), t = dayTotals(d), g = S.plan;
   const isToday = viewDate === todayStr();
@@ -126,23 +132,35 @@ function renderToday() {
   const pm = (v, goal, lbl, col) => `<div><b style="color:${col}">${Math.round(v)} / ${goal} g</b>${lbl}</div>`;
   const glasses = Math.ceil((g.water * 1000) / 250);
   $("#app").innerHTML = `
-  <div class="row sp" style="margin-bottom:12px"><button class="sec" id="prevd" aria-label="Önceki gün">‹</button>
-    <div style="text-align:center"><h1 style="margin:0">${dayLabel(viewDate)} · ${parseKey(viewDate).toLocaleDateString("tr-TR", { day: "numeric", month: "long" })}</h1>${isToday ? "" : `<button class="del" id="todayd" style="color:var(--g)">Bugüne dön</button>`}</div>
+  <div class="daynav"><button class="sec" id="prevd" aria-label="Önceki gün">‹</button>
+    <div style="text-align:center;min-width:0"><h1>${dayLabel(viewDate)} · ${parseKey(viewDate).toLocaleDateString("tr-TR", { day: "numeric", month: "long" })}</h1>${isToday ? "" : `<button class="del" id="todayd" style="color:var(--g)">Bugüne dön</button>`}</div>
     <button class="sec" id="nextd" aria-label="Sonraki gün" ${isToday ? "disabled" : ""}>›</button></div>
   ${backupNudge()}
-  <div class="card" id="profilecard">
-    <div class="row sp"><div><div class="mu">Kalan kalori</div><div class="big" style="color:${left < 0 ? "var(--f)" : "var(--g)"}">${left}</div></div>
-    <div style="text-align:right"><div class="mu">Bütçe ${budget} kcal${bonus ? ` (${base} + ${bonus} adım)` : ""}</div><div class="mu">Yenen ${Math.round(t.kcal)} kcal</div></div></div>
-    <div class="bar ${left < 0 ? "over" : ""}"><i style="width:${pct}%"></i></div>
+  <div class="card hero" id="profilecard">
+    <div class="hero-main">
+      <div class="ring cal">${ringSvg(138, 13, pct, left < 0 ? "var(--hero-accent)" : "var(--hero-ink)", "var(--hero-track)")}<div class="rc"><b>${left < 0 ? "+" + Math.abs(left) : left}</b><span>${left < 0 ? "kcal aştın" : "kcal kaldı"}</span></div></div>
+      <div class="hero-side">
+        <div><span>Yenen</span><b>${Math.round(t.kcal)}</b></div>
+        <div><span>Bütçe</span><b>${budget}${bonus ? `<small>${base} + ${bonus} adım</small>` : ""}</b></div>
+      </div>
+    </div>
     ${cmp}
-    <div class="macros">${pm(t.p, g.protein, "Protein", "var(--p)")}${pm(t.c, g.carb, "Karbonhidrat", "var(--c)")}${pm(t.f, g.fat, "Yağ", "var(--f)")}</div>
+    <div class="macro-rings">${[[t.p, g.protein, "Protein", "var(--hero-ink)"], [t.c, g.carb, "Karbonhidrat", "var(--hero-accent)"], [t.f, g.fat, "Yağ", "#e9a58d"]].map(([v, goal, lbl, col]) => `<div><div class="ring">${ringSvg(66, 7, goal ? v / goal * 100 : 0, col, "var(--hero-track)")}<div class="rc"><b>${goal ? Math.round(v / goal * 100) : 0}%</b></div></div><div class="lbl">${lbl}</div><div class="val">${Math.round(v)} / ${goal} g</div></div>`).join("")}</div>
   </div>
+  ${MEALS.map(([id, name]) => {
+    const items = d.meals[id], mt = sum(items);
+    return `<div class="card meal"><h3><span><i class="meal-ico" style="font-style:normal">${MEAL_ICON[id]}</i>${name}</span><span class="mu">${Math.round(mt.kcal)} kcal</span></h3>
+      ${items.map((it, i) => `<div class="item"><div>${esc(it.name)}${it.ai ? " ✨" : ""}<small>${esc(it.desc)} · P${it.p} K${it.c} Y${it.f}</small></div><div>${it.kcal} <button class="del" data-fav="${id}:${i}" title="Favori" style="color:#d97706">${isFav(it) ? "★" : "☆"}</button><button class="del" data-del="${id}:${i}">✕</button></div></div>`).join("")}
+      ${(d.skipped || {})[id] ? `<div class="mu" style="margin-top:8px">⏭ Bu öğün atlandı <button class="del" data-unskip="${id}" style="color:var(--g)">Geri al</button></div>`
+        : `<div class="row" style="margin-top:8px"><button class="sec" data-add="${id}">+ Ekle</button>${(() => { const ym = yesterdayMeal(id, d); return ym ? `<button class="sec" data-copy="${id}">↩ Dünkünü kopyala (${Math.round(sum(ym).kcal)})</button>` : ""; })()}${(() => { const pm = planned(id, d); return pm ? `<button class="sec" data-plan="${id}">📋 Plandaki: ${esc(pm.name)} (${Math.round(menuKcal(pm.id) * S.weekScale)})</button>` : ""; })()}${items.length ? "" : `<button class="sec" data-skip="${id}" style="color:var(--mu);border-color:var(--bd)">Atla</button>`}</div>`}</div>`;
+  }).join("")}
   <div class="card">
     <div class="row sp"><b>👟 Adım</b><span class="mu">${burned} kcal yakıldı · bütçeye +${bonus}</span></div>
     <div class="row" style="margin-top:8px"><input id="steps" type="number" inputmode="numeric" value="${d.steps || ""}" placeholder="${isToday ? "Bugünkü" : "Günün"} adım sayısı"><button id="stepsave">Kaydet</button></div>
+    <details style="margin-top:10px"><summary class="mu">⚙️ Adım kalorisi ayarı</summary>
     <label>Adımdan yakılan kalorinin ne kadarı bütçeme eklensin?</label>
     <select id="credit">${[[0, "Hiç ekleme"], [50, "Yarısı (önerilen)"], [100, "Tamamı"]].map(([v, l]) => `<option value="${v}" ${S.stepCredit === v ? "selected" : ""}>${l}</option>`).join("")}</select>
-    <div class="mu" style="margin-top:6px">Günlük hedefin aktivite seviyeni zaten içerdiği için yarısı önerilir; adımlar iki kez sayılmasın.</div>
+    <div class="mu" style="margin-top:6px">Günlük hedefin aktivite seviyeni zaten içerdiği için yarısı önerilir; adımlar iki kez sayılmasın.</div></details>
   </div>
   <div class="card"><div class="row sp"><b>💪 Spor</b><button class="${d.workout ? "" : "sec"}" id="wtick">${d.workout ? "✓ Yaptım" : isToday ? "Bugün spor yaptım" : "Bu gün spor yaptım"}</button></div></div>
   <div class="card">
@@ -151,13 +169,6 @@ function renderToday() {
   </div>
   ${suppCard(d)}
   ${balanceCard(d, left)}
-  ${MEALS.map(([id, name]) => {
-    const items = d.meals[id], mt = sum(items);
-    return `<div class="card meal"><h3><span>${name}</span><span class="mu">${Math.round(mt.kcal)} kcal</span></h3>
-      ${items.map((it, i) => `<div class="item"><div>${esc(it.name)}${it.ai ? " ✨" : ""}<small>${esc(it.desc)} · P${it.p} K${it.c} Y${it.f}</small></div><div>${it.kcal} <button class="del" data-fav="${id}:${i}" title="Favori" style="color:#d97706">${isFav(it) ? "★" : "☆"}</button><button class="del" data-del="${id}:${i}">✕</button></div></div>`).join("")}
-      ${(d.skipped || {})[id] ? `<div class="mu" style="margin-top:8px">⏭ Bu öğün atlandı <button class="del" data-unskip="${id}" style="color:var(--g)">Geri al</button></div>`
-        : `<div class="row" style="margin-top:8px"><button class="sec" data-add="${id}">+ Ekle</button>${(() => { const ym = yesterdayMeal(id, d); return ym ? `<button class="sec" data-copy="${id}">↩ Dünkünü kopyala (${Math.round(sum(ym).kcal)})</button>` : ""; })()}${(() => { const pm = planned(id, d); return pm ? `<button class="sec" data-plan="${id}">📋 Plandaki: ${esc(pm.name)} (${Math.round(menuKcal(pm.id) * S.weekScale)})</button>` : ""; })()}${items.length ? "" : `<button class="sec" data-skip="${id}" style="color:var(--mu);border-color:var(--bd)">Atla</button>`}</div>`}</div>`;
-  }).join("")}
   <div class="card"><label>${isToday ? "Bugünkü kilo (kg)" : "Bu günün kilosu (kg)"}</label><div class="row"><input id="wt" type="number" step="0.1" value="${d.weight ?? ""}" placeholder="${S.profile.weight}"><button id="wtsave">Kaydet</button></div></div>
   <button class="sec" id="shot" style="width:100%">📸 Günlük kartı indir</button>`;
 

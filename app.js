@@ -163,7 +163,7 @@ function renderToday() {
     <select id="credit">${[[0, "Hiç ekleme"], [50, "Yarısı (önerilen)"], [100, "Tamamı"]].map(([v, l]) => `<option value="${v}" ${S.stepCredit === v ? "selected" : ""}>${l}</option>`).join("")}</select>
     <div class="mu" style="margin-top:6px">Günlük hedefin aktivite seviyeni zaten içerdiği için yarısı önerilir; adımlar iki kez sayılmasın.</div></details>
   </div>
-  <div class="card"><div class="row sp"><b>💪 Spor</b><button class="${d.workout ? "" : "sec"}" id="wtick">${d.workout ? "✓ Yaptım" : isToday ? "Bugün spor yaptım" : "Bu gün spor yaptım"}</button></div></div>
+  <div class="card"><div class="row sp"><div><b>💪 Spor</b>${d.workoutPlan ? `<div class="mu">${esc(d.workoutPlan)}</div>` : ""}</div><button class="${d.workout ? "" : "sec"}" id="wtick">${d.workout ? "✓ Yaptım" : isToday ? "Bugün spor yaptım" : "Bu gün spor yaptım"}</button></div></div>
   <div class="card">
     <div class="row sp"><b>💧 Su</b><span class="mu">${d.water} / ${glasses} bardak (250 ml)</span></div>
     ${waterHint(d, glasses)}<div class="water">${Array.from({ length: glasses }, (_, i) => `<span class="${i < d.water ? "on" : ""}" data-w="${i + 1}">🥛</span>`).join("")}</div>
@@ -173,7 +173,7 @@ function renderToday() {
   <div class="card"><label>${isToday ? "Bugünkü kilo (kg)" : "Bu günün kilosu (kg)"}</label><div class="row"><input id="wt" type="number" step="0.1" value="${d.weight ?? ""}" placeholder="${S.profile.weight}"><button id="wtsave">Kaydet</button></div></div>
   <button class="sec" id="shot" style="width:100%">📸 Günlük kartı indir</button>`;
 
-  $("#wtick").onclick = () => { if (d.workout) delete d.workout; else d.workout = true; save(); renderToday(); };
+  $("#wtick").onclick = () => { if (d.workout) { delete d.workout; delete d.workoutPlan; } else d.workout = true; save(); renderToday(); };
   document.querySelectorAll("[data-w]").forEach(el => el.onclick = () => { const n = +el.dataset.w; d.water = d.water === n ? n - 1 : n; save(); renderToday(); });
   document.querySelectorAll("[data-del]").forEach(el => el.onclick = () => { const [m, i] = el.dataset.del.split(":"); d.meals[m].splice(+i, 1); save(); renderToday(); });
   document.querySelectorAll("[data-add]").forEach(el => el.onclick = () => openAdd(el.dataset.add));
@@ -407,6 +407,13 @@ const mealName = id => MEALS.find(m => m[0] === id)[1];
 const viewBar = () => `<div class="chips scroll" style="margin-bottom:12px">${[["list", "Menüler"], ["week", "Haftalık plan"], ["shop", "🛒 Alışveriş"], ["fridge", "🧊 Buzdolabı"]].map(([v, l]) => `<button class="chip ${menuF.view === v ? "on" : ""}" data-view="${v}">${l}</button>`).join("")}</div>`;
 const bindViews = () => document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { menuF.view = b.dataset.view; renderMenu(); window.scrollTo(0, 0); });
 
+// Menüyü bugünün günlüğüne ekler; haftalık plandaki porsiyon çarpanını uygular
+const scaleTxt = () => S.weekScale !== 1 ? ` (×${S.weekScale})` : "";
+function logMenu(id) {
+  const m = MENUS.find(x => x.id === id), mc = macros(m), sc = S.weekScale || 1, r1 = v => +(v * sc).toFixed(1);
+  day(todayStr()).meals[m.meal].push({ name: m.name, desc: sc === 1 ? "1 porsiyon" : `1 porsiyon ×${sc}`, kcal: Math.round(mc.kcal * sc), p: r1(mc.p), c: r1(mc.c), f: r1(mc.f) });
+  save(); toast(`${m.name} günlüğe eklendi${sc === 1 ? "" : ` (×${sc}, ${Math.round(mc.kcal * sc)} kcal)`}`);
+}
 function renderWeek() {
   const w = S.week, tgt = S.plan.kcal;
   const opts = (slot, cur) => `<option value="">—</option>` + MENUS.filter(m => m.meal === slot).map(m => `<option value="${m.id}" ${cur === m.id ? "selected" : ""}>${m.name} (${Math.round(menuKcal(m.id) * S.weekScale)})</option>`).join("");
@@ -468,16 +475,12 @@ function renderFridge() {
     <details style="margin-top:10px"><summary class="mu" style="cursor:pointer">Malzemeler ve tarif</summary>
       ${m.ing.map(i => `<div class="item"><span>${own.includes(i.n) || i.n === "zeytinyağı" ? "✔" : "✖"} ${plainName(i.n)}</span><span>${amountText(i)}</span></div>`).join("")}
       <ol style="padding-left:18px;font-size:14px">${m.steps.map(x => `<li>${x}</li>`).join("")}</ol></details>
-    <div class="row" style="margin-top:8px"><button class="sec" data-log="${m.id}">+ Bugünkü günlüğe ekle</button></div></div>`; }).join("")}
+    <div class="row" style="margin-top:8px"><button class="sec" data-log="${m.id}">+ Günlüğe ekle${scaleTxt()}</button></div></div>`; }).join("")}
   ${own.length && !res.length ? `<div class="note">Seçtiğin malzemelerle eşleşen menü yok.</div>` : ""}`;
   bindViews();
   document.querySelectorAll("[data-fr]").forEach(b => b.onclick = () => { const n = b.dataset.fr; S.fridge = S.fridge.includes(n) ? S.fridge.filter(x => x !== n) : [...S.fridge, n]; save(); const y = window.scrollY; renderFridge(); window.scrollTo(0, y); });
   if ($("#frclear")) $("#frclear").onclick = () => { S.fridge = []; save(); renderFridge(); };
-  document.querySelectorAll("[data-log]").forEach(b => b.onclick = () => {
-    const m = MENUS.find(x => x.id === b.dataset.log), mc = macros(m);
-    day(todayStr()).meals[m.meal].push({ name: m.name, desc: "1 porsiyon", kcal: mc.kcal, p: mc.p, c: mc.c, f: mc.f });
-    save(); toast(`${m.name} günlüğe eklendi`);
-  });
+  document.querySelectorAll("[data-log]").forEach(b => b.onclick = () => logMenu(b.dataset.log));
 }
 
 function renderMenu() {
@@ -497,23 +500,19 @@ function renderMenu() {
     <details style="margin-top:10px"><summary class="mu" style="cursor:pointer">Malzemeler ve tarif</summary>
       ${m.ing.map(i => `<div class="item"><span>${i.n}</span><span>${amountText(i)}</span></div>`).join("")}
       <ol style="padding-left:18px;font-size:14px">${m.steps.map(s => `<li>${s}</li>`).join("")}</ol></details>
-    <div class="row" style="margin-top:8px"><button class="sec" data-log="${m.id}">+ Günlüğe ekle</button></div></div>`; }).join("") : `<div class="note">Bu filtreye uyan menü yok.</div>`}
+    <div class="row" style="margin-top:8px"><button class="sec" data-log="${m.id}">+ Günlüğe ekle${scaleTxt()}</button></div></div>`; }).join("") : `<div class="note">Bu filtreye uyan menü yok.</div>`}
   <div class="note" id="mnone" hidden>Aramana uyan menü yok.</div>`;
   bindViews();
   $("#msearch").oninput = e => { const q = e.target.value.toLocaleLowerCase("tr").trim(); let n = 0; document.querySelectorAll("[data-q]").forEach(c => { const ok = !q || c.dataset.q.includes(q); c.hidden = !ok; if (ok) n++; }); $("#mnone").hidden = n > 0 || !list.length; };
   document.querySelectorAll("[data-mf]").forEach(b => b.onclick = () => { menuF.meal = b.dataset.mf; renderMenu(); });
   document.querySelectorAll("[data-df]").forEach(b => b.onclick = () => { menuF.diet = b.dataset.df; renderMenu(); });
-  document.querySelectorAll("[data-log]").forEach(b => b.onclick = () => {
-    const m = MENUS.find(x => x.id === b.dataset.log), mc = macros(m);
-    day(todayStr()).meals[m.meal].push({ name: m.name, desc: "1 porsiyon", kcal: mc.kcal, p: mc.p, c: mc.c, f: mc.f });
-    save(); toast(`${m.name} günlüğe eklendi`);
-  });
+  document.querySelectorAll("[data-log]").forEach(b => b.onclick = () => logMenu(b.dataset.log));
 }
 
 // ---------- Spor ----------
 function renderWorkout() {
   const w = S.workout, plan = buildPlan({ equipment: S.equipment, days: w.days, level: w.level, walkOutside: w.walkOutside, goal: S.profile.goal });
-  const wkNow = workoutWeeks().pop();
+  const wkNow = workoutWeeks().pop(), todayD = S.days[todayStr()] || {};
   $("#app").innerHTML = `<h1>Evde spor programı</h1>
   <div class="card row sp"><div><b>Bu hafta</b><div class="mu">${wkNow.n >= w.days ? "Haftalık hedefe ulaştın 🎉" : `Hedefe ${w.days - wkNow.n} gün kaldı`}</div></div><div class="wk-count"><b>${wkNow.n}</b>/${w.days}</div></div>
   <div class="card"><b>Elindeki ekipman</b>
@@ -522,8 +521,14 @@ function renderWorkout() {
     <div><label>Seviye</label><select id="wl">${[["beginner", "Başlangıç"], ["intermediate", "Orta"], ["advanced", "İleri"]].map(([v, l]) => `<option value="${v}" ${w.level === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
     <label><input type="checkbox" id="wo" ${w.walkOutside ? "checked" : ""} style="width:auto"> Dışarı çıkıp yürüyebiliyorum</label>
   </div>
-  ${plan.map(p => `<div class="card wk"><div class="wk-head"><span class="wk-day">${p.day}</span><div><b>${esc(p.title)}</b><div class="mu">${p.exercises.length} hareket · tahmini ${Math.max(20, p.exercises.length * 6)} dk</div></div></div>${p.exercises.map((e, n) => { const info = EXINFO[e.n]; return `<div class="ex2"><div class="ex2-top"><span class="ex2-n">${n + 1}</span><div class="ex2-t"><b>${esc(e.n)}</b>${info ? `<small>${esc(info.m)}</small>` : ""}</div><span class="setpill">${esc(e.d)}</span></div>${info ? `<details><summary class="mu">Nasıl yapılır?</summary><div class="mu" style="margin-top:4px">${esc(info.t)}</div></details>` : ""}</div>`; }).join("")}<div class="mu" style="margin-top:10px">${p.note}</div></div>`).join("")}
+  ${plan.map(p => `<div class="card wk"><div class="wk-head"><span class="wk-day">${p.day}</span><div><b>${esc(p.title)}</b><div class="mu">${p.exercises.length} hareket · tahmini ${Math.max(20, p.exercises.length * 6)} dk</div></div></div>${p.exercises.map((e, n) => { const info = EXINFO[e.n]; return `<div class="ex2"><div class="ex2-top"><span class="ex2-n">${n + 1}</span><div class="ex2-t"><b>${esc(e.n)}</b>${info ? `<small>${esc(info.m)}</small>` : ""}</div><span class="setpill">${esc(e.d)}</span></div>${info ? `<details><summary class="mu">Nasıl yapılır?</summary><div class="mu" style="margin-top:4px">${esc(info.t)}</div></details>` : ""}</div>`; }).join("")}<div class="mu" style="margin-top:10px">${p.note}</div><button class="${todayD.workoutPlan === "Gün " + p.day + " · " + p.title ? "" : "sec"}" style="width:100%;margin-top:10px" data-wdone="Gün ${p.day} · ${esc(p.title)}">${todayD.workoutPlan === "Gün " + p.day + " · " + p.title ? "✓ Bugün yapıldı" : "Bugün bu antrenmanı yaptım"}</button></div>`).join("")}
   <div class="note">Ağrı, baş dönmesi veya sağlık sorunun varsa programa başlamadan önce doktoruna danış.</div>`;
+  document.querySelectorAll("[data-wdone]").forEach(b => b.onclick = () => {
+    const d = day(todayStr()), name = b.dataset.wdone;
+    if (d.workout && d.workoutPlan === name) { delete d.workout; delete d.workoutPlan; toast("Antrenman işareti kaldırıldı"); }
+    else { d.workout = true; d.workoutPlan = name; toast("Antrenman kaydedildi 💪"); }
+    save(); renderWorkout();
+  });
   document.querySelectorAll("[data-eq]").forEach(b => b.onclick = () => { const id = b.dataset.eq; S.equipment = S.equipment.includes(id) ? S.equipment.filter(x => x !== id) : [...S.equipment, id]; save(); renderWorkout(); });
   $("#wd").onchange = e => { w.days = +e.target.value; save(); renderWorkout(); };
   $("#wl").onchange = e => { w.level = e.target.value; save(); renderWorkout(); };
@@ -666,6 +671,7 @@ function cleanDay(d) {
   const out = { meals: {}, water: num(d.water), weight: d.weight ? num(d.weight, null) : null, steps: num(d.steps), target: d.target ? num(d.target, null) : null };
   for (const [id] of MEALS) out.meals[id] = (Array.isArray(d.meals && d.meals[id]) ? d.meals[id] : []).filter(i => i && typeof i === "object").map(i => ({ name: String(i.name ?? "").slice(0, 120), desc: String(i.desc ?? "").slice(0, 120), kcal: num(i.kcal), p: num(i.p), c: num(i.c), f: num(i.f), ...(i.ai ? { ai: true } : {}), ...(typeof i.plan === "string" && MENUS.some(m => m.id === i.plan) ? { plan: i.plan } : {}) }));
   if (d.workout) out.workout = true;
+  if (d.workout && d.workoutPlan) out.workoutPlan = String(d.workoutPlan).slice(0, 60);
   if (d.supps && typeof d.supps === "object") out.supps = Object.fromEntries(Object.entries(d.supps).filter(([, v]) => v).map(([k]) => [String(k), true]));
   if (d.skipped && typeof d.skipped === "object") out.skipped = Object.fromEntries(Object.entries(d.skipped).filter(([k, v]) => v && MEALS.some(m => m[0] === k)).map(([k]) => [k, true]));
   return out;

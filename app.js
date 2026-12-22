@@ -72,6 +72,14 @@ function render() {
 // ---------- Bugün ----------
 function goDay(k) { if (k > todayStr()) return; pruneEmpty(); viewDate = k; renderToday(); window.scrollTo(0, 0); }
 function openDay(k) { pruneEmpty(); viewDate = k; tab = "today"; document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === "today")); renderToday(); window.scrollTo(0, 0); }
+// Haftalık plandaki, görüntülenen günün (hafta günü) bu öğün için menüsü; zaten eklendiyse null
+function planned(slot, d) {
+  if (!S.week) return null;
+  const wd = S.week[(parseKey(viewDate).getDay() + 6) % 7];
+  const m = wd && MENUS.find(x => x.id === wd[slot]);
+  if (!m || d.meals[slot].some(i => i.plan === m.id)) return null;
+  return m;
+}
 function renderToday() {
   const d = day(), t = dayTotals(d), g = S.plan;
   const isToday = viewDate === todayStr();
@@ -115,7 +123,7 @@ function renderToday() {
     return `<div class="card meal"><h3><span>${name}</span><span class="mu">${Math.round(mt.kcal)} kcal</span></h3>
       ${items.map((it, i) => `<div class="item"><div>${esc(it.name)}${it.ai ? " ✨" : ""}<small>${esc(it.desc)} · P${it.p} K${it.c} Y${it.f}</small></div><div>${it.kcal} <button class="del" data-del="${id}:${i}">✕</button></div></div>`).join("")}
       ${(d.skipped || {})[id] ? `<div class="mu" style="margin-top:8px">⏭ Bu öğün atlandı <button class="del" data-unskip="${id}" style="color:var(--g)">Geri al</button></div>`
-        : `<div class="row" style="margin-top:8px"><button class="sec" data-add="${id}">+ Ekle</button>${items.length ? "" : `<button class="sec" data-skip="${id}" style="color:var(--mu);border-color:var(--bd)">Atla</button>`}</div>`}</div>`;
+        : `<div class="row" style="margin-top:8px"><button class="sec" data-add="${id}">+ Ekle</button>${(() => { const pm = planned(id, d); return pm ? `<button class="sec" data-plan="${id}">📋 Plandaki: ${esc(pm.name)} (${Math.round(menuKcal(pm.id) * S.weekScale)})</button>` : ""; })()}${items.length ? "" : `<button class="sec" data-skip="${id}" style="color:var(--mu);border-color:var(--bd)">Atla</button>`}</div>`}</div>`;
   }).join("")}
   <div class="card"><label>${isToday ? "Bugünkü kilo (kg)" : "Bu günün kilosu (kg)"}</label><div class="row"><input id="wt" type="number" step="0.1" value="${d.weight ?? ""}" placeholder="${S.profile.weight}"><button id="wtsave">Kaydet</button></div></div>
   <button class="sec" id="shot" style="width:100%">📸 Günlük kartı indir</button>`;
@@ -123,6 +131,13 @@ function renderToday() {
   document.querySelectorAll("[data-w]").forEach(el => el.onclick = () => { const n = +el.dataset.w; d.water = d.water === n ? n - 1 : n; save(); renderToday(); });
   document.querySelectorAll("[data-del]").forEach(el => el.onclick = () => { const [m, i] = el.dataset.del.split(":"); d.meals[m].splice(+i, 1); save(); renderToday(); });
   document.querySelectorAll("[data-add]").forEach(el => el.onclick = () => openAdd(el.dataset.add));
+  document.querySelectorAll("[data-plan]").forEach(el => el.onclick = () => {
+    const slot = el.dataset.plan, m = planned(slot, d); if (!m) return;
+    const mc = macros(m), sc = S.weekScale, r1 = v => +(v * sc).toFixed(1);
+    d.meals[slot].push({ name: m.name, desc: sc === 1 ? "1 porsiyon" : `1 porsiyon ×${sc}`, kcal: Math.round(mc.kcal * sc), p: r1(mc.p), c: r1(mc.c), f: r1(mc.f), plan: m.id });
+    if (d.skipped) delete d.skipped[slot];
+    save(); renderToday(); toast(`${m.name} eklendi`);
+  });
   document.querySelectorAll("[data-sp]").forEach(el => el.onclick = () => { const id = el.dataset.sp; (d.supps ||= {})[id] = !d.supps[id]; save(); renderToday(); });
   document.querySelectorAll("[data-spdel]").forEach(el => el.onclick = () => { S.supps = S.supps.filter(x => x.id !== el.dataset.spdel); save(); renderToday(); });
   if ($("#spadd")) $("#spadd").onclick = () => {
@@ -521,7 +536,7 @@ function backupNudge() {
 const num = (v, d = 0) => Number.isFinite(+v) ? +v : d;
 function cleanDay(d) {
   const out = { meals: {}, water: num(d.water), weight: d.weight ? num(d.weight, null) : null, steps: num(d.steps), target: d.target ? num(d.target, null) : null };
-  for (const [id] of MEALS) out.meals[id] = (Array.isArray(d.meals && d.meals[id]) ? d.meals[id] : []).filter(i => i && typeof i === "object").map(i => ({ name: String(i.name ?? "").slice(0, 120), desc: String(i.desc ?? "").slice(0, 120), kcal: num(i.kcal), p: num(i.p), c: num(i.c), f: num(i.f), ...(i.ai ? { ai: true } : {}) }));
+  for (const [id] of MEALS) out.meals[id] = (Array.isArray(d.meals && d.meals[id]) ? d.meals[id] : []).filter(i => i && typeof i === "object").map(i => ({ name: String(i.name ?? "").slice(0, 120), desc: String(i.desc ?? "").slice(0, 120), kcal: num(i.kcal), p: num(i.p), c: num(i.c), f: num(i.f), ...(i.ai ? { ai: true } : {}), ...(typeof i.plan === "string" && MENUS.some(m => m.id === i.plan) ? { plan: i.plan } : {}) }));
   if (d.supps && typeof d.supps === "object") out.supps = Object.fromEntries(Object.entries(d.supps).filter(([, v]) => v).map(([k]) => [String(k), true]));
   if (d.skipped && typeof d.skipped === "object") out.skipped = Object.fromEntries(Object.entries(d.skipped).filter(([k, v]) => v && MEALS.some(m => m[0] === k)).map(([k]) => [k, true]));
   return out;

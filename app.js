@@ -1,5 +1,6 @@
 import { parseMeal, suggestFoods } from "./foods.js";
 import { EQUIPMENT, buildPlan } from "./workouts.js";
+import { EXINFO } from "./exinfo.js";
 import { MENUS, macros, amountText, DAYS, SLOTS, dietOk, autoWeek, dayKcal, shoppingList, menuKcal, ALL_ING, CAT_ORDER, catOf, plainName, fridgeMatches, reviseDay } from "./menus.js";
 import { cloudStatus, cloudSignIn, cloudSignUp, cloudSignOut, cloudUpload, cloudDownload, cloudKeepLocal, scheduleCloudUpload } from "./sync.js";
 
@@ -403,7 +404,7 @@ function dailyCard() {
 let menuF = { meal: "all", diet: "all", view: "list" };
 const DIETS = [["all", "Hepsi"], ["vegan", "Vegan"], ["vejetaryen", "Vejetaryen"], ["glutensiz", "Glütensiz"], ["laktozsuz", "Laktozsuz"], ["keto", "Ketojenik"], ["akdeniz", "Akdeniz"]];
 const mealName = id => MEALS.find(m => m[0] === id)[1];
-const viewBar = () => `<div class="chips" style="margin-bottom:12px">${[["list", "Menüler"], ["week", "Haftalık plan"], ["shop", "🛒 Alışveriş"], ["fridge", "🧊 Buzdolabı"]].map(([v, l]) => `<button class="chip ${menuF.view === v ? "on" : ""}" data-view="${v}">${l}</button>`).join("")}</div>`;
+const viewBar = () => `<div class="chips scroll" style="margin-bottom:12px">${[["list", "Menüler"], ["week", "Haftalık plan"], ["shop", "🛒 Alışveriş"], ["fridge", "🧊 Buzdolabı"]].map(([v, l]) => `<button class="chip ${menuF.view === v ? "on" : ""}" data-view="${v}">${l}</button>`).join("")}</div>`;
 const bindViews = () => document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { menuF.view = b.dataset.view; renderMenu(); window.scrollTo(0, 0); });
 
 function renderWeek() {
@@ -488,16 +489,18 @@ function renderMenu() {
   const ok = m => (menuF.meal === "all" || m.meal === menuF.meal) && dietOk(m, menuF.diet);
   const list = MENUS.filter(ok);
   $("#app").innerHTML = `<h1>Menüler</h1>${viewBar()}
-  <div class="card"><div class="chips">${mealChips.map(([v, l]) => `<button class="chip ${menuF.meal === v ? "on" : ""}" data-mf="${v}">${l}</button>`).join("")}</div>
-  <div class="chips" style="margin-top:8px">${dietChips.map(([v, l]) => `<button class="chip ${menuF.diet === v ? "on" : ""}" data-df="${v}">${l}</button>`).join("")}</div></div>
-  ${list.length ? list.map(m => { const mc = macros(m); return `<div class="card meal"><h3><span>${m.name}</span><span class="mu">${mc.kcal} kcal</span></h3>
+  <div class="card"><input id="msearch" type="search" placeholder="🔍 Menü veya malzeme ara…" autocomplete="off" style="margin-bottom:10px"><div class="chips scroll">${mealChips.map(([v, l]) => `<button class="chip ${menuF.meal === v ? "on" : ""}" data-mf="${v}">${l}</button>`).join("")}</div>
+  <div class="chips scroll" style="margin-top:8px">${dietChips.map(([v, l]) => `<button class="chip ${menuF.diet === v ? "on" : ""}" data-df="${v}">${l}</button>`).join("")}</div></div>
+  ${list.length ? list.map(m => { const mc = macros(m); return `<div class="card meal" data-q="${esc((m.name + " " + m.ing.map(i => i.n).join(" ")).toLocaleLowerCase("tr"))}"><h3><span><i class="meal-ico" style="font-style:normal">${MEAL_ICON[m.meal]}</i>${m.name}</span><span class="kpill">${mc.kcal} kcal</span></h3>
     <div class="mu">${MEALS.find(x => x[0] === m.meal)[1]} · ${m.type} · ⏱ ${m.time} dk</div>
     <div class="macros"><div><b style="color:var(--p)">${mc.p} g</b>Protein</div><div><b style="color:var(--c)">${mc.c} g</b>Karbonhidrat</div><div><b style="color:var(--f)">${mc.f} g</b>Yağ</div></div>
     <details style="margin-top:10px"><summary class="mu" style="cursor:pointer">Malzemeler ve tarif</summary>
       ${m.ing.map(i => `<div class="item"><span>${i.n}</span><span>${amountText(i)}</span></div>`).join("")}
       <ol style="padding-left:18px;font-size:14px">${m.steps.map(s => `<li>${s}</li>`).join("")}</ol></details>
-    <div class="row" style="margin-top:8px"><button class="sec" data-log="${m.id}">+ Bugünkü günlüğe ekle</button></div></div>`; }).join("") : `<div class="note">Bu filtreye uyan menü yok.</div>`}`;
+    <div class="row" style="margin-top:8px"><button class="sec" data-log="${m.id}">+ Günlüğe ekle</button></div></div>`; }).join("") : `<div class="note">Bu filtreye uyan menü yok.</div>`}
+  <div class="note" id="mnone" hidden>Aramana uyan menü yok.</div>`;
   bindViews();
+  $("#msearch").oninput = e => { const q = e.target.value.toLocaleLowerCase("tr").trim(); let n = 0; document.querySelectorAll("[data-q]").forEach(c => { const ok = !q || c.dataset.q.includes(q); c.hidden = !ok; if (ok) n++; }); $("#mnone").hidden = n > 0 || !list.length; };
   document.querySelectorAll("[data-mf]").forEach(b => b.onclick = () => { menuF.meal = b.dataset.mf; renderMenu(); });
   document.querySelectorAll("[data-df]").forEach(b => b.onclick = () => { menuF.diet = b.dataset.df; renderMenu(); });
   document.querySelectorAll("[data-log]").forEach(b => b.onclick = () => {
@@ -510,14 +513,16 @@ function renderMenu() {
 // ---------- Spor ----------
 function renderWorkout() {
   const w = S.workout, plan = buildPlan({ equipment: S.equipment, days: w.days, level: w.level, walkOutside: w.walkOutside, goal: S.profile.goal });
+  const wkNow = workoutWeeks().pop();
   $("#app").innerHTML = `<h1>Evde spor programı</h1>
+  <div class="card row sp"><div><b>Bu hafta</b><div class="mu">${wkNow.n >= w.days ? "Haftalık hedefe ulaştın 🎉" : `Hedefe ${w.days - wkNow.n} gün kaldı`}</div></div><div class="wk-count"><b>${wkNow.n}</b>/${w.days}</div></div>
   <div class="card"><b>Elindeki ekipman</b>
     <div class="chips" style="margin-top:8px">${EQUIPMENT.map(e => `<button class="chip ${S.equipment.includes(e.id) ? "on" : ""}" data-eq="${e.id}">${e.label}</button>`).join("")}</div>
     <div class="grid2"><div><label>Haftada gün</label><select id="wd">${[2, 3, 4, 5].map(n => `<option ${w.days === n ? "selected" : ""}>${n}</option>`).join("")}</select></div>
     <div><label>Seviye</label><select id="wl">${[["beginner", "Başlangıç"], ["intermediate", "Orta"], ["advanced", "İleri"]].map(([v, l]) => `<option value="${v}" ${w.level === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
     <label><input type="checkbox" id="wo" ${w.walkOutside ? "checked" : ""} style="width:auto"> Dışarı çıkıp yürüyebiliyorum</label>
   </div>
-  ${plan.map(p => `<div class="card"><b>Gün ${p.day} · ${p.title}</b>${p.exercises.map(e => `<div class="ex"><b>${e.n}</b><span class="mu">${e.d}</span></div>`).join("")}<div class="mu" style="margin-top:8px">${p.note}</div></div>`).join("")}
+  ${plan.map(p => `<div class="card wk"><div class="wk-head"><span class="wk-day">${p.day}</span><div><b>${esc(p.title)}</b><div class="mu">${p.exercises.length} hareket · tahmini ${Math.max(20, p.exercises.length * 6)} dk</div></div></div>${p.exercises.map((e, n) => { const info = EXINFO[e.n]; return `<div class="ex2"><div class="ex2-top"><span class="ex2-n">${n + 1}</span><div class="ex2-t"><b>${esc(e.n)}</b>${info ? `<small>${esc(info.m)}</small>` : ""}</div><span class="setpill">${esc(e.d)}</span></div>${info ? `<details><summary class="mu">Nasıl yapılır?</summary><div class="mu" style="margin-top:4px">${esc(info.t)}</div></details>` : ""}</div>`; }).join("")}<div class="mu" style="margin-top:10px">${p.note}</div></div>`).join("")}
   <div class="note">Ağrı, baş dönmesi veya sağlık sorunun varsa programa başlamadan önce doktoruna danış.</div>`;
   document.querySelectorAll("[data-eq]").forEach(b => b.onclick = () => { const id = b.dataset.eq; S.equipment = S.equipment.includes(id) ? S.equipment.filter(x => x !== id) : [...S.equipment, id]; save(); renderWorkout(); });
   $("#wd").onchange = e => { w.days = +e.target.value; save(); renderWorkout(); };
@@ -588,6 +593,24 @@ function workoutWeeks(count = 4) {
   }
   return out;
 }
+// Basit sütun grafiği: bars=[{v,label}], tg=hedef çizgisi, fmt=değer biçimi
+function miniBars(bars, tg, fmt, label) {
+  const W = 320, H = 130, pl = 34, pr = 6, pt = 10, pb = 22;
+  const top = Math.max(tg * 1.25, ...bars.map(b => b.v || 0), 0.1), Y = v => pt + (1 - v / top) * (H - pt - pb), bw = (W - pl - pr) / bars.length, gap = Math.min(3, bw * 0.2);
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${label}" style="display:block;color:var(--mu)">
+    <line x1="${pl}" x2="${W - pr}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--bd)"/>
+    <text x="${pl - 5}" y="${Y(0) + 4}" font-size="11" text-anchor="end" fill="currentColor">0</text><text x="${pl - 5}" y="${Y(tg) + 4}" font-size="11" text-anchor="end" fill="currentColor">${fmt(tg)}</text>
+    ${bars.map((b, i) => b.v ? `<rect x="${(pl + i * bw + gap / 2).toFixed(1)}" y="${Y(b.v).toFixed(1)}" width="${Math.max(1, bw - gap).toFixed(1)}" height="${(Y(0) - Y(b.v)).toFixed(1)}" rx="2" fill="${b.v >= tg ? "var(--g)" : "var(--sage)"}"/>` : `<rect x="${(pl + i * bw + gap / 2).toFixed(1)}" y="${Y(0) - 2}" width="${Math.max(1, bw - gap).toFixed(1)}" height="2" fill="var(--bd)"/>`).join("")}
+    <line x1="${pl}" x2="${W - pr}" y1="${Y(tg)}" y2="${Y(tg)}" stroke="currentColor" stroke-dasharray="4 3" opacity=".6"/>
+    <text x="${pl}" y="${H - 6}" font-size="11" fill="currentColor">${bars[0].label}</text><text x="${W - pr}" y="${H - 6}" font-size="11" text-anchor="end" fill="currentColor">${bars[bars.length - 1].label}</text></svg>`;
+}
+function waterBars(rows, n) {
+  const L = r => r.d && r.d.water > 0 ? r.d.water * 0.25 : 0;
+  if (n <= 31) return rows.map(r => ({ v: L(r), label: shortDate(r.k) }));
+  const out = [];
+  for (let i = 0; i < rows.length; i += 7) { const g = rows.slice(i, i + 7).filter(r => L(r) > 0); out.push({ v: g.length ? avgOf(g.map(L)) : 0, label: shortDate(rows[i].k) }); }
+  return out;
+}
 function streak() { let n = 0, k = todayStr(); if (!isLogged(S.days[k])) k = shiftKey(k, -1); while (isLogged(S.days[k])) { n++; k = shiftKey(k, -1); } return n; }
 
 function renderProgress() {
@@ -616,6 +639,9 @@ function renderProgress() {
     <div class="macros" style="margin-top:10px">${M(c.logged + "/" + n, "Kayıt günü", delta(c.logged, p.logged))}${M(f0(c.kcal), "Ort. kcal", delta(c.kcal, p.kcal))}${M(c.p == null ? "—" : Math.round(c.p) + " g", "Ort. protein", delta(c.p, p.p, 0, " g"))}
     ${M(f0(c.steps), "Ort. adım", delta(c.steps, p.steps))}${M(c.water == null ? "—" : c.water.toFixed(1) + " L", "Ort. su", delta(c.water, p.water, 1, " L"))}${M(c.logged ? c.within + "/" + c.logged : "—", "Hedefte gün", delta(c.logged ? c.within / c.logged * 100 : null, p.logged ? p.within / p.logged * 100 : null, 0, "%"))}</div>
     <div class="mu" style="margin-top:8px">Kalori ve protein ortalaması yemek kaydettiğin günlerden, adım ve su kayıt girdiğin günlerden hesaplanır. Oklar önceki döneme göre farkı gösterir.</div></div>
+  <div class="card"><div class="row sp"><b>💧 Su</b><span class="mu">hedef ${S.plan.water} L</span></div>
+    <div style="margin-top:8px">${miniBars(waterBars(cur, n), S.plan.water, v => v.toFixed(1) + " L", "Günlük su grafiği")}</div>
+    <div class="mu" style="margin-top:6px"><span style="color:var(--g)">■</span> hedefe ulaştığın gün · <span style="color:var(--sage)">■</span> altında · kesikli çizgi: hedef${n > 31 ? " · her çubuk bir haftanın ortalaması" : ""}</div></div>
   ${(() => { const ws = workoutWeeks(), tg = S.workout.days, cw = ws[ws.length - 1], mx = Math.max(tg, ...ws.map(w => w.n), 1);
     return `<div class="card"><div class="row sp"><b>💪 Spor</b><span class="mu">Bu hafta ${cw.n} / ${tg} gün${cw.n >= tg ? " ✅" : ""}</span></div>
     <div class="row" style="align-items:flex-end;gap:8px;margin-top:10px;height:80px">${ws.map((w, i) => `<div style="flex:1;text-align:center"><div style="height:${Math.round(w.n / mx * 50)}px;min-height:${w.n ? 4 : 0}px;background:${w.n >= tg ? "var(--g)" : "var(--bd)"};border-radius:4px"></div><small class="mu">${w.n}</small><br><small class="mu">${i === ws.length - 1 ? "bu hf." : shortDate(w.start)}</small></div>`).join("")}</div>
@@ -737,7 +763,9 @@ function renderProfile() {
   const p = S.profile || { sex: "m", age: "", height: "", weight: "", activity: "1.375", goal: "lose" };
   const g = S.plan;
   $("#app").innerHTML = `<h1>Profil</h1>
-  <div class="card">
+  ${g ? `<div class="card hero"><div class="section-kicker" style="color:var(--hero-accent)">GÜNLÜK HEDEFLERİN</div><div class="macros">${[[g.kcal, "kcal"], [g.protein + " g", "Protein"], [g.carb + " g", "Karbonhidrat"], [g.fat + " g", "Yağ"], [g.water + " L", "Su"], ...(g.bmi ? [[g.bmi, "VKİ"]] : [])].map(([v, l]) => `<div><b>${v}</b>${l}</div>`).join("")}</div>
+  <div class="mu" style="margin-top:12px">Bazal metabolizma ${g.bmr} kcal · günlük harcama ~${g.tdee} kcal. Bu hesaplamalar genel tahmindir, tıbbi tavsiye değildir; sağlık sorunun varsa diyetisyen/doktora danış.</div></div>` : ""}
+  <div class="card"><details ${S.plan ? "" : "open"}><summary><b>👤 Profil bilgilerim</b><span class="mu"> · düzenle</span></summary>
     <div class="grid2"><div><label>Cinsiyet</label><select id="sex"><option value="m" ${p.sex === "m" ? "selected" : ""}>Erkek</option><option value="f" ${p.sex === "f" ? "selected" : ""}>Kadın</option></select></div>
     <div><label>Yaş</label><input id="age" type="number" value="${p.age}"></div>
     <div><label>Boy (cm)</label><input id="height" type="number" value="${p.height}"></div>
@@ -745,13 +773,10 @@ function renderProfile() {
     <label>Aktivite</label><select id="activity">${[["1.2", "Hareketsiz (masa başı)"], ["1.375", "Hafif aktif (haftada 1-3 gün spor)"], ["1.55", "Orta aktif (haftada 3-5 gün)"], ["1.725", "Çok aktif"]].map(([v, l]) => `<option value="${v}" ${String(p.activity) === v ? "selected" : ""}>${l}</option>`).join("")}</select>
     <label>Hedef</label><select id="goal">${[["lose", "Kilo vermek"], ["keep", "Kiloyu korumak"], ["gain", "Kilo almak"]].map(([v, l]) => `<option value="${v}" ${p.goal === v ? "selected" : ""}>${l}</option>`).join("")}</select>
     <button id="sv" style="width:100%;margin-top:14px">Planı oluştur</button>
-  </div>
-  ${g ? `<div class="card"><b>Günlük hedeflerin</b><div class="macros"><div><b>${g.kcal}</b>kcal</div><div><b>${g.protein} g</b>Protein</div><div><b>${g.carb} g</b>Karbonhidrat</div><div><b>${g.fat} g</b>Yağ</div><div><b>${g.water} L</b>Su</div><div><b>${g.bmi}</b>VKİ</div></div>
-  <div class="mu" style="margin-top:10px">Bazal metabolizma ${g.bmr} kcal, günlük harcama ~${g.tdee} kcal.</div>
-  <div class="note">Bu hesaplamalar genel tahmindir, tıbbi tavsiye değildir. Sağlık sorunun varsa diyetisyen/doktora danış.</div></div>` : ""}
+  </details></div>
   ${S.customFoods.length ? `<div class="card"><b>💾 Kendi besinlerim</b><div class="mu" style="margin:4px 0 6px">Yazınca önce bunlar bulunur. Değerler 1 porsiyon içindir.</div>${S.customFoods.map((f, i) => `<div class="item"><div>${esc(f.a[0])}<small>${f.k[0]} kcal · P${f.k[1]} K${f.k[2]} Y${f.k[3]}</small></div><button class="del" data-cfdel="${i}">✕</button></div>`).join("")}</div>` : ""}
   <div class="card cloud-card"><div class="section-kicker">CİHAZLAR ARASI KORUMA</div><div class="row sp"><b>Bulut senkronizasyonu</b><span id="cloud-badge" class="status-pill">Kontrol ediliyor</span></div>
-    <p class="mu">Giriş yaptıktan sonra değişiklikler otomatik eşitlenir. Diğer cihazdaki yeni kayıtlar uygulama açıkken yaklaşık 20 saniyede bir kontrol edilir. Çakışma algılanırsa veri kaybını önlemek için aktarım durur.</p>
+    <details><summary class="mu">Nasıl çalışır?</summary><p class="mu">Giriş yaptıktan sonra değişiklikler otomatik eşitlenir. Diğer cihazdaki yeni kayıtlar uygulama açıkken yaklaşık 20 saniyede bir kontrol edilir. Çakışma algılanırsa veri kaybını önlemek için aktarım durur.</p></details>
     <div id="cloud-auth-fields"><label>E-posta</label><input id="cloud-email" type="email" autocomplete="username" placeholder="E-posta adresin"><label>Şifre</label><input id="cloud-password" type="password" autocomplete="current-password" placeholder="En az 8 karakter"><div class="row cloud-actions"><button id="cloud-login">Giriş yap</button><button class="sec" id="cloud-register">Hesap oluştur</button></div></div>
     <div id="cloud-connected" hidden><div class="cloud-user" id="cloud-user"></div>
 <div id="cloud-conflict" class="note" hidden style="margin:10px 0">
@@ -765,13 +790,13 @@ function renderProfile() {
 </div><div class="row cloud-actions"><button id="cloud-upload">Bu cihazdan buluta gönder</button><button class="sec" id="cloud-download">Buluttan geri yükle</button></div><button class="text-button" id="cloud-logout">Oturumu kapat</button></div>
     <div class="mu cloud-foot">Bulut aktarımı için internet bağlantısı gerekir. Yerel kayıtların bulut hesabından bağımsız olarak cihazda tutulur. Hesap güvenliği Supabase kimlik doğrulaması ve veritabanı RLS kurallarıyla sağlanır.</div>
   </div>
-  <div class="card"><b>💾 Yerel yedekleme</b>
+  <div class="card"><details><summary><b>💾 Yerel yedekleme</b><span class="mu"> · indir / yükle</span></summary>
     <div class="mu" style="margin:4px 0 10px">JSON yedeği cihazına indirebilirsin. ${S.lastBackup ? `Son yedek: ${new Date(S.lastBackup).toLocaleDateString("tr-TR", { day: "numeric", month: "long" })}.` : "Henüz dosya yedeği almadın."}</div>
     <div class="row"><button id="bk" style="flex:1">⬇️ Yedeği indir</button>${canShareFiles() ? `<button class="sec" id="bks" style="flex:1">Paylaş / Dosyalara kaydet</button>` : ""}</div>
     <label>Yedekten yükle</label>
     <select id="impmode"><option value="merge">Birleştir (önerilen): mevcut verilerin korunur</option><option value="replace">Üzerine yaz: bu cihazdaki veriler silinir</option></select>
     <button class="sec" id="impbtn" style="width:100%;margin-top:8px">⬆️ Yedek dosyası seç (.json)</button><input type="file" id="impfile" accept="application/json,.json" hidden>
-    <div class="mu" style="margin-top:8px">Yedek; profilini, tüm günlük kayıtlarını, takviyeleri ve ayarlarını içerir. Başka bir cihaza taşımak için de kullanabilirsin.</div></div>`;
+    <div class="mu" style="margin-top:8px">Yedek; profilini, tüm günlük kayıtlarını, takviyeleri ve ayarlarını içerir. Başka bir cihaza taşımak için de kullanabilirsin.</div></details></div>`;
   document.querySelectorAll("[data-cfdel]").forEach(el => el.onclick = () => { S.customFoods.splice(+el.dataset.cfdel, 1); save(); renderProfile(); });
   refreshCloudPanel();
   $("#cloud-login").onclick = async () => { try { await cloudSignIn($("#cloud-email").value.trim(), $("#cloud-password").value); toast("Bulut hesabına giriş yapıldı"); refreshCloudPanel(); } catch (e) { toast(e.message || "Giriş yapılamadı"); } };

@@ -75,6 +75,18 @@ details>summary{cursor:pointer;list-style:none}details>summary::-webkit-details-
 .macro-rings>div{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0}
 .macro-rings .ring .rc b{font-size:13px;letter-spacing:-.02em}.macro-rings .lbl{font-size:12px;font-weight:700;margin-top:7px}.macro-rings .val{font-size:11.5px;opacity:.75;margin-top:1px}
 .daynav{margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px}.daynav h1{margin:0;font-size:21px}.daynav>button{width:44px;padding:0;font-size:22px;border-radius:50%}
+.chips.scroll{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}.chips.scroll::-webkit-scrollbar{display:none}.chips.scroll>.chip{flex:none;white-space:nowrap}
+input[type=search]{-webkit-appearance:none;appearance:none}
+.kpill{font-size:12px;font-weight:750;padding:5px 10px;border-radius:99px;background:var(--brand-soft);color:var(--brand);white-space:nowrap;flex:none}
+.card.meal[data-q] details>summary{padding:6px 0}
+/* Spor kartları */
+.wk-head{display:flex;align-items:center;gap:12px;margin-bottom:6px}.wk-day{width:40px;height:40px;border-radius:14px;display:grid;place-items:center;font-weight:800;font-size:18px;background:linear-gradient(150deg,var(--hero-a),var(--hero-b));color:var(--hero-ink);flex:none}
+.ex2{padding:11px 0;border-top:1px solid var(--line)}.ex2-top{display:flex;align-items:center;gap:11px}.ex2-n{width:24px;height:24px;border-radius:50%;background:var(--brand-soft);color:var(--brand);font-size:12px;font-weight:800;display:grid;place-items:center;flex:none}
+.ex2-t{flex:1;min-width:0}.ex2-t b{display:block;font-size:14.5px;overflow-wrap:anywhere}.ex2-t small{color:var(--muted);font-size:12px}
+.setpill{font-size:12px;font-weight:750;padding:5px 9px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);white-space:nowrap;flex:none}
+.ex2 details{margin:6px 0 0 35px}.ex2 details>summary{font-size:12px;color:var(--brand-2);font-weight:650}
+.wk-count{font-size:15px;color:var(--muted)}.wk-count b{font-size:32px;color:var(--brand);letter-spacing:-.04em}
+.hero .macros b{color:var(--hero-ink)}.hero .macros div{color:color-mix(in srgb,var(--hero-ink) 72%,transparent)}.hero .macros{gap:14px 9px}
 @media(min-width:900px){
   #app{max-width:1020px;padding-top:30px;column-count:2;column-gap:16px}
   #app>*{break-inside:avoid}#app>h1,#app>.daynav,#app>.chips,#app>.note,#app>.hero,#app>button#shot{column-span:all}
@@ -83,3 +95,4 @@ details>summary{cursor:pointer;list-style:none}details>summary::-webkit-details-
 @media(max-width:380px){#app{padding-left:12px;padding-right:12px}.grid2{gap:8px}.hero-main{gap:12px}.ring.cal{transform:scale(.9);margin:-6px}.big{font-size:34px}}
 :focus-visible{outline:3px solid color-mix(in srgb,var(--brand-2) 55%,transparent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+details>summary::after{content:"⌄";float:right;color:var(--muted);font-size:16px;line-height:1;transition:transform .2s}details[open]>summary::after{transform:rotate(180deg)}

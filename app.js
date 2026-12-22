@@ -9,7 +9,7 @@ const dkey = n => `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0"
 const todayStr = () => dkey(new Date());
 
 // ---------- Durum ----------
-const defaults = { profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true };
+const defaults = { profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true, favorites: [] };
 let S = (() => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { ...defaults }; } })();
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 // Görüntülenen gün (Bugün ekranında ‹ › ile değişir)
@@ -73,6 +73,14 @@ function render() {
 function goDay(k) { if (k > todayStr()) return; pruneEmpty(); viewDate = k; renderToday(); window.scrollTo(0, 0); }
 function openDay(k) { pruneEmpty(); viewDate = k; tab = "today"; document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === "today")); renderToday(); window.scrollTo(0, 0); }
 // Haftalık plandaki, görüntülenen günün (hafta günü) bu öğün için menüsü; zaten eklendiyse null
+const favKey = i => `${i.name}|${i.desc}|${i.kcal}`;
+const isFav = i => S.favorites.some(f => favKey(f) === favKey(i));
+// Önceki günün aynı öğünü (bugün boşsa, atlanmadıysa) kopyalanabilir
+function yesterdayMeal(slot, d) {
+  if (d.meals[slot].length || (d.skipped || {})[slot]) return null;
+  const pd = S.days[shiftKey(viewDate, -1)], items = pd && pd.meals[slot];
+  return items && items.length ? items : null;
+}
 function planned(slot, d) {
   if (!S.week) return null;
   const wd = S.week[(parseKey(viewDate).getDay() + 6) % 7];
@@ -121,9 +129,9 @@ function renderToday() {
   ${MEALS.map(([id, name]) => {
     const items = d.meals[id], mt = sum(items);
     return `<div class="card meal"><h3><span>${name}</span><span class="mu">${Math.round(mt.kcal)} kcal</span></h3>
-      ${items.map((it, i) => `<div class="item"><div>${esc(it.name)}${it.ai ? " ✨" : ""}<small>${esc(it.desc)} · P${it.p} K${it.c} Y${it.f}</small></div><div>${it.kcal} <button class="del" data-del="${id}:${i}">✕</button></div></div>`).join("")}
+      ${items.map((it, i) => `<div class="item"><div>${esc(it.name)}${it.ai ? " ✨" : ""}<small>${esc(it.desc)} · P${it.p} K${it.c} Y${it.f}</small></div><div>${it.kcal} <button class="del" data-fav="${id}:${i}" title="Favori" style="color:#d97706">${isFav(it) ? "★" : "☆"}</button><button class="del" data-del="${id}:${i}">✕</button></div></div>`).join("")}
       ${(d.skipped || {})[id] ? `<div class="mu" style="margin-top:8px">⏭ Bu öğün atlandı <button class="del" data-unskip="${id}" style="color:var(--g)">Geri al</button></div>`
-        : `<div class="row" style="margin-top:8px"><button class="sec" data-add="${id}">+ Ekle</button>${(() => { const pm = planned(id, d); return pm ? `<button class="sec" data-plan="${id}">📋 Plandaki: ${esc(pm.name)} (${Math.round(menuKcal(pm.id) * S.weekScale)})</button>` : ""; })()}${items.length ? "" : `<button class="sec" data-skip="${id}" style="color:var(--mu);border-color:var(--bd)">Atla</button>`}</div>`}</div>`;
+        : `<div class="row" style="margin-top:8px"><button class="sec" data-add="${id}">+ Ekle</button>${(() => { const ym = yesterdayMeal(id, d); return ym ? `<button class="sec" data-copy="${id}">↩ Dünkünü kopyala (${Math.round(sum(ym).kcal)})</button>` : ""; })()}${(() => { const pm = planned(id, d); return pm ? `<button class="sec" data-plan="${id}">📋 Plandaki: ${esc(pm.name)} (${Math.round(menuKcal(pm.id) * S.weekScale)})</button>` : ""; })()}${items.length ? "" : `<button class="sec" data-skip="${id}" style="color:var(--mu);border-color:var(--bd)">Atla</button>`}</div>`}</div>`;
   }).join("")}
   <div class="card"><label>${isToday ? "Bugünkü kilo (kg)" : "Bu günün kilosu (kg)"}</label><div class="row"><input id="wt" type="number" step="0.1" value="${d.weight ?? ""}" placeholder="${S.profile.weight}"><button id="wtsave">Kaydet</button></div></div>
   <button class="sec" id="shot" style="width:100%">📸 Günlük kartı indir</button>`;
@@ -131,6 +139,17 @@ function renderToday() {
   document.querySelectorAll("[data-w]").forEach(el => el.onclick = () => { const n = +el.dataset.w; d.water = d.water === n ? n - 1 : n; save(); renderToday(); });
   document.querySelectorAll("[data-del]").forEach(el => el.onclick = () => { const [m, i] = el.dataset.del.split(":"); d.meals[m].splice(+i, 1); save(); renderToday(); });
   document.querySelectorAll("[data-add]").forEach(el => el.onclick = () => openAdd(el.dataset.add));
+  document.querySelectorAll("[data-copy]").forEach(el => el.onclick = () => {
+    const slot = el.dataset.copy, ym = yesterdayMeal(slot, d); if (!ym) return;
+    d.meals[slot].push(...ym.map(({ plan, ...i }) => ({ ...i })));
+    save(); renderToday(); toast("Dünkü öğün kopyalandı");
+  });
+  document.querySelectorAll("[data-fav]").forEach(el => el.onclick = () => {
+    const [m, i] = el.dataset.fav.split(":"), it = d.meals[m][+i];
+    if (isFav(it)) S.favorites = S.favorites.filter(f => favKey(f) !== favKey(it));
+    else { const { plan, ...f } = it; S.favorites = [f, ...S.favorites].slice(0, 40); }
+    save(); renderToday();
+  });
   document.querySelectorAll("[data-plan]").forEach(el => el.onclick = () => {
     const slot = el.dataset.plan, m = planned(slot, d); if (!m) return;
     const mc = macros(m), sc = S.weekScale, r1 = v => +(v * sc).toFixed(1);
@@ -256,8 +275,11 @@ function openAdd(mealId) {
     <div class="row" style="margin-top:10px"><button id="go">Hesapla</button><button class="sec" id="photoBtn">📷 Fotoğraf</button><input id="photo" type="file" accept="image/*" capture="environment" hidden></div>
     <div class="mu" style="margin-top:8px">Listede olanlar anında hesaplanır; bulunamayanlar için yapay zekâ tahmini (✨) kullanılır.</div>
   </div>
+  ${S.favorites.length ? `<div class="card"><b>⭐ Favorilerim</b>${S.favorites.map((f, i) => `<div class="item"><div>${esc(f.name)}<small>${esc(f.desc)} · ${f.kcal} kcal</small></div><div><button class="sec" data-favadd="${i}">+ Ekle</button> <button class="del" data-favdel="${i}">✕</button></div></div>`).join("")}</div>` : ""}
   <div id="res"></div><button class="sec" id="back" style="width:100%">← Geri</button>`;
   $("#back").onclick = renderToday;
+  document.querySelectorAll("[data-favadd]").forEach(el => el.onclick = () => { const { ...f } = S.favorites[+el.dataset.favadd]; day().meals[mealId].push(f); save(); toast("Eklendi"); renderToday(); });
+  document.querySelectorAll("[data-favdel]").forEach(el => el.onclick = () => { S.favorites.splice(+el.dataset.favdel, 1); save(); openAdd(mealId); });
   let pending = [];
   const showRes = (items, note = "") => {
     pending = items;
@@ -555,6 +577,7 @@ function cleanImport(raw) {
   out.equipment = Array.isArray(data.equipment) ? data.equipment.filter(x => EQUIPMENT.some(e => e.id === x)) : defaults.equipment;
   const w = data.workout || {};
   out.workout = { days: [2, 3, 4, 5].includes(+w.days) ? +w.days : 3, level: ["beginner", "intermediate", "advanced"].includes(w.level) ? w.level : "beginner", walkOutside: !!w.walkOutside };
+  out.favorites = Array.isArray(data.favorites) ? data.favorites.filter(i => i && typeof i === "object" && i.name).slice(0, 40).map(i => ({ name: String(i.name).slice(0, 120), desc: String(i.desc ?? "").slice(0, 120), kcal: num(i.kcal), p: num(i.p), c: num(i.c), f: num(i.f), ...(i.ai ? { ai: true } : {}) })) : [];
   out.planDiet = DIETS.some(([v]) => v === data.planDiet) ? data.planDiet : "all";
   out.snacks = typeof data.snacks === "boolean" ? data.snacks : true;
   out.stepCredit = [0, 50, 100].includes(+data.stepCredit) ? +data.stepCredit : 50;
@@ -576,7 +599,9 @@ function applyImport(inc, mode) {
     const base = S.profile ? S : inc;
     const supps = [...(S.supps || [])];
     for (const x of inc.supps) if (!supps.some(y => y.name === x.name && y.time === x.time)) supps.push(x);
-    S = { ...base, days, supps, lastBackup: S.lastBackup };
+    const favorites = [...(S.favorites || [])];
+    for (const f of inc.favorites) if (!favorites.some(y => favKey(y) === favKey(f))) favorites.push(f);
+    S = { ...base, days, supps, favorites: favorites.slice(0, 40), lastBackup: S.lastBackup };
   }
   pruneEmpty(); save(); viewDate = todayStr();
 }

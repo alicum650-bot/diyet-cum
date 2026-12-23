@@ -115,6 +115,7 @@ function planned(slot, d) {
   return m;
 }
 // Dairesel gösterge: pct 0-100+, renkler CSS rengi
+const GLASS = `<svg viewBox="0 0 24 30" aria-hidden="true"><path class="gl-body" d="M3.5 3h17l-2 22.5a2.5 2.5 0 0 1-2.5 2.3H8a2.5 2.5 0 0 1-2.5-2.3z"/><path class="gl-water" d="M4.6 11h14.8l-1.4 14.4a1.6 1.6 0 0 1-1.6 1.5H7.6A1.6 1.6 0 0 1 6 25.4z"/><circle class="gl-b" cx="10" cy="19" r="1.1"/><circle class="gl-b" cx="14.2" cy="22.5" r="1"/><circle class="gl-b" cx="13.5" cy="16" r=".8"/></svg>`;
 function ringSvg(size, stroke, pct, color, track) {
   const r = (size - stroke) / 2, C = 2 * Math.PI * r, off = C * (1 - Math.min(Math.max(pct, 0), 100) / 100);
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${track}" stroke-width="${stroke}"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/></svg>`;
@@ -147,7 +148,7 @@ function renderToday() {
       </div>
     </div>
     ${cmp}
-    <div class="macro-rings">${[[t.p, g.protein, "Protein", "var(--hero-ink)"], [t.c, g.carb, "Karbonhidrat", "var(--hero-accent)"], [t.f, g.fat, "Yağ", "#e9a58d"]].map(([v, goal, lbl, col]) => `<div><div class="ring">${ringSvg(66, 7, goal ? v / goal * 100 : 0, col, "var(--hero-track)")}<div class="rc"><b>${goal ? Math.round(v / goal * 100) : 0}%</b></div></div><div class="lbl">${lbl}</div><div class="val">${Math.round(v)} / ${goal} g</div></div>`).join("")}</div>
+    <div class="macro-rings">${[[t.p, g.protein, "Protein", "var(--hero-ink)"], [t.c, g.carb, "Karbonhidrat", "var(--hero-accent)"], [t.f, g.fat, "Yağ", "#e9a58d"]].map(([v, goal, lbl, col]) => `<div><div class="ring">${ringSvg(66, 7, goal ? v / goal * 100 : 0, col, "var(--hero-track)")}<div class="rc"><b>${goal ? Math.round(v / goal * 100) : 0}%</b></div></div><div class="lbl">${lbl}</div><div class="val">${Math.round(v)} / ${goal} g</div><div class="rem ${goal && v > goal ? "over" : ""}">${goal ? (v > goal ? Math.round(v - goal) + " g fazla" : Math.round(goal - v) + " g kaldı") : ""}</div></div>`).join("")}</div>
   </div>
   ${MEALS.map(([id, name]) => {
     const items = d.meals[id], mt = sum(items);
@@ -165,9 +166,12 @@ function renderToday() {
     <div class="mu" style="margin-top:6px">Günlük hedefin aktivite seviyeni zaten içerdiği için yarısı önerilir; adımlar iki kez sayılmasın.</div></details>
   </div>
   <div class="card"><div class="row sp"><div><b>💪 Spor</b>${d.workoutPlan ? `<div class="mu">${esc(d.workoutPlan)}</div>` : ""}</div><button class="${d.workout ? "" : "sec"}" id="wtick">${d.workout ? "✓ Yaptım" : isToday ? "Bugün spor yaptım" : "Bu gün spor yaptım"}</button></div></div>
-  <div class="card">
-    <div class="row sp"><b>💧 Su</b><span class="mu">${d.water} / ${glasses} bardak (250 ml)</span></div>
-    ${waterHint(d, glasses)}<div class="water">${Array.from({ length: glasses }, (_, i) => `<span class="${i < d.water ? "on" : ""}" data-w="${i + 1}">🥛</span>`).join("")}</div>
+  <div class="card wcard">
+    <div class="row sp"><div><span class="wl">💧 Su</span><div class="wbig"><b>${(d.water * 0.25).toFixed(2).replace(/\.?0+$/, "")}</b><span> / ${g.water} L</span></div></div>
+      <div class="wbtns"><button class="sec" id="wminus" aria-label="Bir bardak azalt" ${d.water ? "" : "disabled"}>−</button><button id="wplus" aria-label="Bir bardak ekle">+ Bardak</button></div></div>
+    <div class="wbar"><i style="width:${Math.min(100, Math.round(d.water * 250 / (g.water * 10)))}%"></i></div>
+    <div class="mu" style="margin-top:6px">${d.water} / ${glasses} bardak · 250 ml</div>
+    ${waterHint(d, glasses)}<div class="water">${Array.from({ length: glasses }, (_, i) => `<span class="${i < d.water ? "on" : ""}" data-w="${i + 1}" role="button" aria-label="${i + 1}. bardak">${GLASS}</span>`).join("")}</div>
   </div>
   ${suppCard(d)}
   ${balanceCard(d, left)}
@@ -175,6 +179,8 @@ function renderToday() {
   <button class="sec" id="shot" style="width:100%">📸 Günlük kartı indir</button>`;
 
   $("#wtick").onclick = () => { if (d.workout) { delete d.workout; delete d.workoutPlan; } else d.workout = true; save(); renderToday(); };
+  $("#wplus").onclick = () => { d.water++; save(); renderToday(); };
+  $("#wminus").onclick = () => { if (d.water > 0) { d.water--; save(); renderToday(); } };
   document.querySelectorAll("[data-w]").forEach(el => el.onclick = () => { const n = +el.dataset.w; d.water = d.water === n ? n - 1 : n; save(); renderToday(); });
   document.querySelectorAll("[data-del]").forEach(el => el.onclick = () => { const [m, i] = el.dataset.del.split(":"); d.meals[m].splice(+i, 1); save(); renderToday(); });
   document.querySelectorAll("[data-add]").forEach(el => el.onclick = () => openAdd(el.dataset.add));

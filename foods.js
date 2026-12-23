@@ -106,6 +106,7 @@ const norm = s => s.toLocaleLowerCase("tr").trim();
 
 // Besinin hesabını değiştirmeyen kelimeler: baştan/sondan atılır ("ızgara tavuk" -> "tavuk")
 const FILLER = new Set(["pişmiş", "haşlanmış", "ızgara", "taze", "küçük", "büyük", "orta", "tane", "adet", "az", "bol"]);
+const GENERIC_G = { "yemek kaşığı": 20, "tatlı kaşığı": 10, bardak: 200, fincan: 80 };
 const UNITS = "gram|gr|g|ml|adet|dilim|kase|bardak|porsiyon|yemek kaşığı|tatlı kaşığı|kutu|fincan|kare|ölçek";
 const WORD_NUM = { bir: 1, iki: 2, üç: 3, dört: 4, beş: 5 };
 
@@ -142,7 +143,9 @@ export function parseMeal(text, extra = []) {
       found.push({ name: food.n, grams: 0, unit: 1, unitName: "porsiyon", desc: `${q} ${unit || "porsiyon"}`, kcal: Math.round(food.k[0] * q), p: +(food.k[1] * q).toFixed(1), c: +(food.k[2] * q).toFixed(1), f: +(food.k[3] * q).toFixed(1) });
       continue;
     }
-    const grams = ["g", "gr", "gram", "ml"].includes(unit) ? qty : qty * food.unit;
+    // Besinin kendi birimi (ör. "kase") yerine başka bir ölçü yazıldıysa ("5 yemek kaşığı yoğurt") ortalama gramı kullan
+    const gPer = unit && unit !== food.unitName && GENERIC_G[unit] ? GENERIC_G[unit] : food.unit;
+    const grams = ["g", "gr", "gram", "ml"].includes(unit) ? qty : qty * gPer;
     const r = grams / 100;
     found.push({
       name: food.n, grams, unit: food.unit, unitName: food.unitName,

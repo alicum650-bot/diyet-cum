@@ -120,6 +120,7 @@ const GLASS = `<svg viewBox="0 0 24 30" aria-hidden="true"><path class="gl-body"
 const TITLE_MAP = { "Gün 5 · Tüm Vücut": "Gün 4 · Full Body", "Karın · 1 gün yap 1 gün dinlen (haftada 3)": "Karın Hareketleri" };
 function migrateProgram(mp) {
   let ch = false;
+  mp.days.forEach(dy => (dy.ex || []).forEach(e => { if (/dumbell/i.test(e.n)) { e.n = e.n.replace(/dumbell/gi, m => m[0] === "D" ? "Dumbbell" : "dumbbell"); ch = true; } }));
   const before = mp.days.length;
   mp.days = mp.days.filter(dy => !(dy.title === "Gün 4" && !(dy.ex || []).length));
   if (mp.days.length !== before) ch = true;
@@ -168,7 +169,7 @@ function renderToday() {
   ${MEALS.map(([id, name]) => {
     const items = d.meals[id], mt = sum(items);
     return `<div class="card meal${items.length ? "" : " empty"}"><h3><span><i class="meal-ico" style="font-style:normal">${MEAL_ICON[id]}</i><span class="mt"><b>${name}</b>${items.length ? `<small>${items.length} kalem · P ${Math.round(mt.p)} · K ${Math.round(mt.c)} · Y ${Math.round(mt.f)}</small>` : `<small>${(d.skipped || {})[id] ? "Atlandı" : "Henüz eklenmedi"}</small>`}</span></span>${items.length ? `<span class="kpill">${Math.round(mt.kcal)} kcal</span>` : ""}</h3>
-      ${items.map((it, i) => `<div class="item"><div><span class="in">${esc(it.name)}${it.ai ? " ✨" : ""}</span><small>${esc(it.desc)}</small><span class="mc"><i class="p">P ${it.p}</i><i class="c">K ${it.c}</i><i class="f">Y ${it.f}</i></span></div><div class="ik"><b>${it.kcal}</b><small>kcal</small></div><div class="ia"><button class="del" data-fav="${id}:${i}" title="Favori" style="color:#d97706">${isFav(it) ? "★" : "☆"}</button><button class="del" data-del="${id}:${i}" aria-label="Sil">✕</button></div></div>`).join("")}
+      ${items.map((it, i) => `<div class="item"><div><span class="in">${esc(it.name)}${it.ai ? " ✨" : ""}<small class="inl"> · ${esc(it.desc)}</small></span><span class="mc"><i class="p">P ${it.p}</i><i class="c">K ${it.c}</i><i class="f">Y ${it.f}</i></span></div><div class="ik"><b>${it.kcal}</b><small>kcal</small></div><div class="ia"><button class="del" data-fav="${id}:${i}" title="Favori" style="color:#d97706">${isFav(it) ? "★" : "☆"}</button><button class="del" data-del="${id}:${i}" aria-label="Sil">✕</button></div></div>`).join("")}
       ${(d.skipped || {})[id] ? `<div class="mu" style="margin-top:8px">⏭ Bu öğün atlandı <button class="del" data-unskip="${id}" style="color:var(--g)">Geri al</button></div>`
         : `<div class="row" style="margin-top:8px"><button class="sec" data-add="${id}">+ Ekle</button>${(() => { const ym = yesterdayMeal(id, d); return ym ? `<button class="sec" data-copy="${id}">↩ Dünkünü kopyala (${Math.round(sum(ym).kcal)})</button>` : ""; })()}${(() => { const pm = planned(id, d); return pm ? `<button class="sec" data-plan="${id}">📋 Plandaki: ${esc(pm.name)} (${Math.round(menuKcal(pm.id) * S.weekScale)})</button>` : ""; })()}${items.length ? "" : `<button class="sec" data-skip="${id}" style="color:var(--mu);border-color:var(--bd)">Atla</button>`}</div>`}</div>`;
   }).join("")}
@@ -445,15 +446,15 @@ function renderWeek() {
   const w = S.week, tgt = S.plan.kcal;
   const opts = (slot, cur) => `<option value="">—</option>` + MENUS.filter(m => m.meal === slot).map(m => `<option value="${m.id}" ${cur === m.id ? "selected" : ""}>${m.name} (${Math.round(menuKcal(m.id) * S.weekScale)})</option>`).join("");
   $("#app").innerHTML = `<h1>Menüler</h1>${viewBar()}
-  <div class="card"><b>Haftalık plan oluştur</b>
+<div class="wkpage"><div class="card"><b>Haftalık plan oluştur</b>
     <div class="grid2"><div><label>Diyet tipi</label><select id="pd">${DIETS.map(([v, l]) => `<option value="${v}" ${S.planDiet === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div><label>Ara öğün</label><select id="ps"><option value="1" ${S.snacks ? "selected" : ""}>Olsun</option><option value="0" ${S.snacks ? "" : "selected"}>Olmasın</option></select></div></div>
     <button id="gen" style="width:100%;margin-top:12px">${w ? "Haftayı yeniden oluştur" : "Haftayı oluştur"}</button>
     <div class="mu" style="margin-top:6px">Günlük hedefin (${tgt} kcal) ve diyet tipine göre menüleri seçer, tekrarı azaltır. Aşağıdan istediğin öğünü değiştirebilirsin.</div></div>
   ${w ? `<div class="card"><div class="row sp"><b>Porsiyon çarpanı</b><select id="sc" style="width:auto">${[0.75, 1, 1.25, 1.5].map(v => `<option value="${v}" ${S.weekScale === v ? "selected" : ""}>×${v}</option>`).join("")}</select></div>
     <div class="mu" style="margin-top:6px">Menüler sabit porsiyondur; hedefine yaklaşmak için çarpan seçildi. Kalori ve alışveriş listesi buna göre hesaplanır.</div></div>
-  ${w.map((d, i) => { const k = dayKcal(d, S.weekScale); return `<div class="card"><div class="row sp"><b>${DAYS[i]}</b><span class="mu" style="${Math.abs(k - tgt) > tgt * 0.15 ? "color:var(--c)" : ""}">≈ ${k} / ${tgt} kcal</span></div>
-    ${SLOTS.map(sl => `<label>${mealName(sl)}</label><select data-ds="${i}:${sl}">${opts(sl, d[sl])}</select>`).join("")}</div>`; }).join("")}` : ""}`;
+  <div class="weekgrid">${w.map((d, i) => { const k = dayKcal(d, S.weekScale); return `<div class="card"><div class="row sp"><b>${DAYS[i]}</b><span class="mu" style="${Math.abs(k - tgt) > tgt * 0.15 ? "color:var(--c)" : ""}">≈ ${k} / ${tgt} kcal</span></div>
+    ${SLOTS.map(sl => `<label>${mealName(sl)}</label><select data-ds="${i}:${sl}">${opts(sl, d[sl])}</select>`).join("")}</div>`; }).join("")}</div>` : ""}</div>`;
   bindViews();
   $("#pd").onchange = e => { S.planDiet = e.target.value; save(); };
   $("#ps").onchange = e => { S.snacks = e.target.value === "1"; save(); };
@@ -544,10 +545,10 @@ function renderWorkout() {
   if (mp && migrateProgram(mp)) save();
   const myHtml = !mp ? `<div class="card"><b>🏋️ Kendi programım</b><div class="mu" style="margin:4px 0 10px">Salon programını (Gün 1-4 ve Karın Hareketleri) tek dokunuşla ekle. Sonra hareketleri düzenleyebilir, ekleyip silebilirsin.</div><button id="mp-load" style="width:100%">Programımı ekle</button></div>`
     : mp.days.map((dy, di) => { const done = todayD.workoutPlan === dy.title; return `<details class="card wk wkd"><summary class="wk-head" data-k="mp${di}"><span class="wk-day">${/^Gün (\d)/.test(dy.title) ? dy.title.match(/^Gün (\d)/)[1] : "★"}</span><div><b>${esc(dy.title.replace(/^Gün \d+ · ?/, "") || dy.title)}</b><div class="mu">${dy.ex.length} hareket${done ? " · ✓ bugün yapıldı" : ""}</div></div></summary>
-      ${dy.ex.length ? dy.ex.map((e, ei) => `<div class="ex2"><div class="ex2-top"><span class="ex2-n">${ei + 1}</span><div class="ex2-t"><b>${esc(e.n)}</b><small>${esc(e.s)}${e.note ? ` · <span style="color:var(--sand)">${esc(e.note)}</span>` : ""}${e.rest ? ` · ${esc(e.rest)} dinlenme` : ""}</small></div><span><button class="del" data-mpe="${di}:${ei}" title="Düzenle" style="color:var(--muted)">✎</button><button class="del" data-mpd="${di}:${ei}">✕</button></span></div>${EXIMG[e.n.toLowerCase()] ? `<details class="exfr-d"><summary class="mu">Hareketi gör</summary><div class="exfr"><img loading="lazy" alt="${esc(e.n)} başlangıç" src="img/ex/${EXIMG[e.n.toLowerCase()]}-0.webp"><img class="b" loading="lazy" alt="${esc(e.n)} bitiş" src="img/ex/${EXIMG[e.n.toLowerCase()]}-1.webp"></div>${gymInfo(e.n)}</details>` : GYMINFO[e.n.toLowerCase()] ? `<details class="exfr-d"><summary class="mu">Nasıl yapılır?</summary>${gymInfo(e.n)}</details>` : ""}</div>`).join("") : `<div class="mu" style="padding:8px 0">Bu güne henüz hareket eklenmedi.</div>`}
+      ${dy.ex.length ? dy.ex.map((e, ei) => `<div class="ex2"><div class="ex2-top"><span class="ex2-n">${ei + 1}</span><div class="ex2-t"><b>${esc(e.n)}${GYMINFO[e.n.toLowerCase()] ? `<span class="mu" style="font-weight:500"> · ${esc(GYMINFO[e.n.toLowerCase()].m.split(" · ")[0])}</span>` : ""}</b><small>${esc(e.s)}${e.note ? ` · <span style="color:var(--sand)">${esc(e.note)}</span>` : ""}${e.rest ? ` · ${esc(e.rest)} dinlenme` : ""}</small></div><span><button class="del" data-mpe="${di}:${ei}" title="Düzenle" style="color:var(--muted)">✎</button><button class="del" data-mpd="${di}:${ei}">✕</button></span></div>${EXIMG[e.n.toLowerCase()] ? `<details class="exfr-d"><summary class="mu">Hareketi gör</summary><div class="exfr"><img loading="lazy" alt="${esc(e.n)} başlangıç" src="img/ex/${EXIMG[e.n.toLowerCase()]}-0.webp"><img class="b" loading="lazy" alt="${esc(e.n)} bitiş" src="img/ex/${EXIMG[e.n.toLowerCase()]}-1.webp"></div>${gymInfo(e.n)}</details>` : GYMINFO[e.n.toLowerCase()] ? `<details class="exfr-d"><summary class="mu">Nasıl yapılır?</summary>${gymInfo(e.n)}</details>` : ""}</div>`).join("") : `<div class="mu" style="padding:8px 0">Bu güne henüz hareket eklenmedi.</div>`}
       <div class="row" style="margin-top:10px"><button class="sec" data-mpa="${di}" style="flex:1">+ Hareket ekle</button><button class="${done ? "" : "sec"}" data-wdone="${esc(dy.title)}" style="flex:1">${done ? "✓ Bugün yapıldı" : "Bugün yaptım"}</button></div></details>`; }).join("")
     + `<details style="margin-bottom:12px"><summary class="mu" style="cursor:pointer">⚙️ Program ayarları</summary><div class="row" style="margin-top:6px"><button class="del" id="mp-reset" style="color:var(--muted)">Programı varsayılana sıfırla</button><button class="del" id="mp-remove">Programı sil</button></div></details>`;
-  $("#app").innerHTML = `<h1>Evde spor programı</h1><div class="card row sp"><div><b>Bu hafta</b><div class="mu">${wkNow.n >= w.days ? "Haftalık hedefe ulaştın 🎉" : `Hedefe ${w.days - wkNow.n} gün kaldı`}</div></div><div class="wk-count"><b>${wkNow.n}</b>/${w.days}</div></div>
+  $("#app").innerHTML = `<h1>${mp ? "Spor programım" : "Evde spor programı"}</h1><div class="card row sp"><div><b>Bu hafta</b><div class="mu">${wkNow.n >= w.days ? "Haftalık hedefe ulaştın 🎉" : `Hedefe ${w.days - wkNow.n} gün kaldı`}</div></div><div class="wk-count"><b>${wkNow.n}</b>/${w.days}</div></div>
   ${myHtml}
   <details class="card" ${mp ? "" : "open"}><summary><b>🏠 Evde otomatik program</b><span class="mu"> · ekipmana göre</span></summary><div style="margin-top:10px"><b>Elindeki ekipman</b>
     <div class="chips" style="margin-top:8px">${EQUIPMENT.map(e => `<button class="chip ${S.equipment.includes(e.id) ? "on" : ""}" data-eq="${e.id}">${e.label}</button>`).join("")}</div>
@@ -693,7 +694,7 @@ function renderProgress() {
     <div class="mu" style="margin-top:6px"><span style="color:var(--g)">■</span> hedefe ulaştığın gün · <span style="color:var(--sage)">■</span> altında · kesikli çizgi: hedef${n > 31 ? " · her çubuk bir haftanın ortalaması" : ""}</div></div>
   ${(() => { const ws = workoutWeeks(), tg = S.workout.days, cw = ws[ws.length - 1], mx = Math.max(tg, ...ws.map(w => w.n), 1);
     return `<div class="card"><div class="row sp"><b>💪 Spor</b><span class="mu">Bu hafta ${cw.n} / ${tg} gün${cw.n >= tg ? " ✅" : ""}</span></div>
-    <div class="row" style="align-items:flex-end;gap:8px;margin-top:10px;height:80px">${ws.map((w, i) => `<div style="flex:1;text-align:center"><div style="height:${Math.round(w.n / mx * 50)}px;min-height:${w.n ? 4 : 0}px;background:${w.n >= tg ? "var(--g)" : "var(--bd)"};border-radius:4px"></div><small class="mu">${w.n}</small><br><small class="mu">${i === ws.length - 1 ? "bu hf." : shortDate(w.start)}</small></div>`).join("")}</div>
+    <div class="row" style="align-items:flex-end;gap:8px;margin-top:10px;height:80px">${ws.map((w, i) => `<div style="flex:1;text-align:center"><div style="height:50px;display:flex;align-items:flex-end;background:var(--surface-2);border-radius:6px"><div style="width:100%;height:${Math.round(w.n / mx * 50)}px;min-height:${w.n ? 4 : 0}px;background:${w.n >= tg ? "var(--g)" : "var(--sage)"};border-radius:6px"></div></div><small class="mu">${w.n}</small><br><small class="mu">${i === ws.length - 1 ? "bu hf." : shortDate(w.start)}</small></div>`).join("")}</div>
     <div class="mu" style="margin-top:6px">Son 4 hafta · hedef: haftada ${tg} gün (Spor sekmesindeki ayardan). Bugün sekmesinde "spor yaptım" diye işaretlersin.</div></div>`; })()}
   <div class="card"><b>⚖️ Kilo</b>${wBlock}</div>
   ${list.length ? `<div class="card"><b>🗓 Günler</b><div class="mu">Bir güne dokunarak o günü aç, görüntüle veya düzenle.</div>
@@ -825,7 +826,7 @@ function renderProfile() {
     <div><label>Kilo (kg)</label><input id="weight" type="number" step="0.1" value="${p.weight}"></div></div>
     <label>Aktivite</label><select id="activity">${[["1.2", "Hareketsiz (masa başı)"], ["1.375", "Hafif aktif (haftada 1-3 gün spor)"], ["1.55", "Orta aktif (haftada 3-5 gün)"], ["1.725", "Çok aktif"]].map(([v, l]) => `<option value="${v}" ${String(p.activity) === v ? "selected" : ""}>${l}</option>`).join("")}</select>
     <label>Hedef</label><select id="goal">${[["lose", "Kilo vermek"], ["keep", "Kiloyu korumak"], ["gain", "Kilo almak"]].map(([v, l]) => `<option value="${v}" ${p.goal === v ? "selected" : ""}>${l}</option>`).join("")}</select>
-    <button id="sv" style="width:100%;margin-top:14px">Planı oluştur</button>
+    <button id="sv" style="width:100%;margin-top:14px">Kaydet ve hedefleri güncelle</button><div class="mu" style="margin-top:6px">Haftalık menün ve geçmiş kayıtların silinmez; sadece kalori ve makro hedeflerin yeniden hesaplanır.</div>
   </details></div>
   ${S.customFoods.length ? `<div class="card"><b>💾 Kendi besinlerim</b><div class="mu" style="margin:4px 0 6px">Yazınca önce bunlar bulunur. Değerler 1 porsiyon içindir.</div>${S.customFoods.map((f, i) => `<div class="item"><div>${esc(f.a[0])}<small>${f.k[0]} kcal · P${f.k[1]} K${f.k[2]} Y${f.k[3]}</small></div><button class="del" data-cfdel="${i}">✕</button></div>`).join("")}</div>` : ""}
   <div class="card cloud-card"><div class="section-kicker">CİHAZLAR ARASI KORUMA</div><div class="row sp"><b>Bulut senkronizasyonu</b><span id="cloud-badge" class="status-pill">Kontrol ediliyor</span></div>
@@ -885,7 +886,7 @@ function renderProfile() {
     const np = { sex: $("#sex").value, age: +$("#age").value, height: +$("#height").value, weight: +$("#weight").value, activity: $("#activity").value, goal: $("#goal").value };
     if (!np.age || !np.height || !np.weight) return toast("Tüm alanları doldur");
     if (np.age < 18 || np.age > 100 || np.height < 120 || np.height > 230 || np.weight < 30 || np.weight > 300) return toast("Yaş, boy veya kilo değerini kontrol et");
-    S.profile = np; S.plan = { ...calcTargets(np), goal: np.goal }; save(); toast("Plan hazır"); tab = "today";
+    S.profile = np; S.plan = { ...calcTargets(np), goal: np.goal }; save(); toast("Hedefler güncellendi"); tab = "today";
     document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === "today")); render();
   };
 }

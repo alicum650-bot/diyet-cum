@@ -157,15 +157,20 @@ function renderToday() {
       ${(d.skipped || {})[id] ? `<div class="mu" style="margin-top:8px">⏭ Bu öğün atlandı <button class="del" data-unskip="${id}" style="color:var(--g)">Geri al</button></div>`
         : `<div class="row" style="margin-top:8px"><button class="sec" data-add="${id}">+ Ekle</button>${(() => { const ym = yesterdayMeal(id, d); return ym ? `<button class="sec" data-copy="${id}">↩ Dünkünü kopyala (${Math.round(sum(ym).kcal)})</button>` : ""; })()}${(() => { const pm = planned(id, d); return pm ? `<button class="sec" data-plan="${id}">📋 Plandaki: ${esc(pm.name)} (${Math.round(menuKcal(pm.id) * S.weekScale)})</button>` : ""; })()}${items.length ? "" : `<button class="sec" data-skip="${id}" style="color:var(--mu);border-color:var(--bd)">Atla</button>`}</div>`}</div>`;
   }).join("")}
-  <div class="card">
-    <div class="row sp"><b>👟 Adım</b><span class="mu">${burned} kcal yakıldı · bütçeye +${bonus}</span></div>
-    <div class="row" style="margin-top:8px"><input id="steps" type="number" inputmode="numeric" value="${d.steps || ""}" placeholder="${isToday ? "Bugünkü" : "Günün"} adım sayısı"><button id="stepsave">Kaydet</button></div>
+  <div class="card act">
+    <div class="row sp"><b>🏃 Günlük hareket</b><span class="mu">${d.workout ? "Spor ✓" : "Spor yok"}</span></div>
+    <div class="act-tiles">
+      <div class="t steps"><span>👟 Adım</span><b>${(d.steps || 0).toLocaleString("tr-TR")}</b><i class="bar"><u style="width:${Math.min(100, Math.round((d.steps || 0) / 100))}%"></u></i><small>hedef 10.000</small></div>
+      <div class="t kc"><span>🔥 Yakılan</span><b>${burned}</b><small>kcal (adım)</small></div>
+      <div class="t bn"><span>➕ Bütçeye</span><b>+${bonus}</b><small>kcal</small></div>
+    </div>
+    <div class="row" style="margin-top:12px"><input id="steps" type="number" inputmode="numeric" value="${d.steps || ""}" placeholder="${isToday ? "Bugünkü" : "Günün"} adım sayısı"><button id="stepsave">Kaydet</button></div>
+    <div class="act-sport"><div><b>💪 Spor</b>${d.workoutPlan ? `<div class="mu">${esc(d.workoutPlan)}</div>` : `<div class="mu">${d.workout ? "Antrenman tamamlandı" : "Henüz işaretlenmedi"}</div>`}</div><button class="${d.workout ? "" : "sec"}" id="wtick">${d.workout ? "✓ Yaptım" : isToday ? "Bugün spor yaptım" : "Bu gün spor yaptım"}</button></div>
     <details style="margin-top:10px"><summary class="mu">⚙️ Adım kalorisi ayarı</summary>
     <label>Adımdan yakılan kalorinin ne kadarı bütçeme eklensin?</label>
     <select id="credit">${[[0, "Hiç ekleme"], [50, "Yarısı (önerilen)"], [100, "Tamamı"]].map(([v, l]) => `<option value="${v}" ${S.stepCredit === v ? "selected" : ""}>${l}</option>`).join("")}</select>
     <div class="mu" style="margin-top:6px">Günlük hedefin aktivite seviyeni zaten içerdiği için yarısı önerilir; adımlar iki kez sayılmasın.</div></details>
   </div>
-  <div class="card"><div class="row sp"><div><b>💪 Spor</b>${d.workoutPlan ? `<div class="mu">${esc(d.workoutPlan)}</div>` : ""}</div><button class="${d.workout ? "" : "sec"}" id="wtick">${d.workout ? "✓ Yaptım" : isToday ? "Bugün spor yaptım" : "Bu gün spor yaptım"}</button></div></div>
   <div class="card wcard">
     <div class="row sp"><div><span class="wl">💧 Su</span><div class="wbig"><b>${(d.water * 0.25).toFixed(2).replace(/\.?0+$/, "")}</b><span> / ${g.water} L</span></div></div>
       <div class="wbtns"><button class="sec" id="wminus" aria-label="Bir bardak azalt" ${d.water ? "" : "disabled"}>−</button><button id="wplus" aria-label="Bir bardak ekle">+ Bardak</button></div></div>

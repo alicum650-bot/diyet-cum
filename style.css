@@ -204,3 +204,16 @@ button.sec{background:linear-gradient(135deg,var(--brand-soft),color-mix(in srgb
 .mc .p{background:color-mix(in srgb,var(--p) 14%,transparent);color:var(--p)}.mc .c{background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)}.mc .f{background:color-mix(in srgb,var(--f) 16%,transparent);color:var(--f)}
 .meal.empty{padding-top:12px;padding-bottom:12px}.meal.empty h3{margin:0}.meal.empty .row{margin-top:10px!important}.meal.empty .row>button{min-height:40px;padding:8px 12px;font-size:13px}
 .meal .item>div:first-child{min-width:0;max-width:100%}.meal .item .in{display:block;overflow-wrap:anywhere;word-break:break-word}.meal .item small{overflow-wrap:anywhere}
+
+/* GÜNLÜK HAREKET v8 */
+.act-tiles{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:8px;margin-top:12px}
+.act-tiles .t{border-radius:16px;padding:11px 10px;background:var(--surface-2);border:1px solid var(--line);min-width:0}
+.act-tiles .t span{display:block;font-size:11.5px;color:var(--muted);font-weight:600;white-space:nowrap}
+.act-tiles .t b{display:block;font-size:22px;font-weight:800;letter-spacing:-.03em;margin-top:3px}
+.act-tiles .t small{display:block;font-size:10.5px;color:var(--muted);margin-top:2px}
+.act-tiles .steps{background:color-mix(in srgb,#7b6bd6 11%,var(--surface));border-color:color-mix(in srgb,#7b6bd6 25%,var(--line))}.act-tiles .steps b{color:#6a5bc4}
+.act-tiles .kc{background:color-mix(in srgb,#e08a3c 12%,var(--surface));border-color:color-mix(in srgb,#e08a3c 28%,var(--line))}.act-tiles .kc b{color:#c9701f}
+.act-tiles .bn{background:color-mix(in srgb,var(--brand-2) 10%,var(--surface))}.act-tiles .bn b{color:var(--brand-2)}
+.act-tiles .bar{display:block;height:6px;border-radius:9px;background:color-mix(in srgb,#7b6bd6 18%,var(--surface-2));margin-top:6px;overflow:hidden}.act-tiles .bar u{display:block;height:100%;background:#7b6bd6;border-radius:9px}
+.act-sport{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.act-sport button{width:auto;flex:none}
+@media(max-width:380px){.act-tiles{grid-template-columns:1fr 1fr}.act-tiles .steps{grid-column:1/-1}}

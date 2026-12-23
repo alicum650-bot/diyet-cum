@@ -6,7 +6,7 @@ export const FOODS = [
   { n: "beyaz ekmek", a: ["beyaz ekmek"], k: [265, 8, 50, 3], unit: 30, unitName: "dilim" },
   { n: "süt", a: ["süt"], k: [60, 3.2, 4.8, 3.3], unit: 200, unitName: "bardak" },
   { n: "yoğurt", a: ["yoğurt", "yogurt"], k: [61, 3.5, 4.7, 3.3], unit: 150, unitName: "kase" },
-  { n: "lor peyniri", a: ["lor", "lor peyniri"], k: [98, 11, 3.4, 4.3], unit: 30, unitName: "yemek kaşığı" },
+  { n: "lor peyniri", a: ["lor", "lor peyniri"], k: [98, 11, 3.4, 4.3], unit: 20, unitName: "yemek kaşığı" },
   { n: "beyaz peynir", a: ["peynir", "beyaz peynir"], k: [264, 14, 1.5, 22], unit: 30, unitName: "dilim" },
   { n: "zeytin", a: ["zeytin"], k: [145, 1, 4, 15], unit: 4, unitName: "adet" },
   { n: "bal", a: ["bal"], k: [304, 0.3, 82, 0], unit: 20, unitName: "yemek kaşığı" },
@@ -30,7 +30,7 @@ export const FOODS = [
   { n: "mercimek çorbası", a: ["mercimek çorbası", "mercimek"], k: [55, 3.5, 8.5, 1], unit: 250, unitName: "kase" },
   { n: "kuru fasulye (yemek)", a: ["kuru fasulye", "fasulye"], k: [105, 6, 14, 3], unit: 200, unitName: "porsiyon" },
   { n: "nohut (haşlanmış)", a: ["nohut"], k: [164, 8.9, 27, 2.6], unit: 100, unitName: "porsiyon" },
-  { n: "zeytinyağı", a: ["zeytinyağı", "zeytinyagi"], k: [884, 0, 0, 100], unit: 10, unitName: "yemek kaşığı" },
+  { n: "zeytinyağı", a: ["zeytinyağı", "zeytinyagi"], k: [884, 0, 0, 100], unit: 13, unitName: "yemek kaşığı" },
   { n: "badem", a: ["badem"], k: [579, 21, 22, 50], unit: 1.2, unitName: "adet" },
   { n: "ceviz", a: ["ceviz"], k: [654, 15, 14, 65], unit: 5, unitName: "adet" },
   { n: "fındık", a: ["fındık"], k: [628, 15, 17, 61], unit: 1.2, unitName: "adet" },
@@ -44,7 +44,7 @@ export const FOODS = [
   { n: "ayran", a: ["ayran"], k: [37, 2, 2.8, 1.8], unit: 200, unitName: "bardak" },
   { n: "kola", a: ["kola", "coca cola"], k: [42, 0, 10.6, 0], unit: 330, unitName: "kutu" },
   { n: "avokado", a: ["avokado"], k: [160, 2, 9, 15], unit: 150, unitName: "adet" },
-  { n: "humus", a: ["humus"], k: [166, 8, 14, 10], unit: 30, unitName: "yemek kaşığı" },
+  { n: "humus", a: ["humus"], k: [166, 8, 14, 10], unit: 20, unitName: "yemek kaşığı" },
   { n: "tahin", a: ["tahin"], k: [595, 17, 21, 54], unit: 15, unitName: "yemek kaşığı" },
   { n: "brokoli", a: ["brokoli"], k: [34, 2.8, 7, 0.4], unit: 100, unitName: "porsiyon" },
   { n: "ıspanak", a: ["ıspanak"], k: [23, 2.9, 3.6, 0.4], unit: 100, unitName: "porsiyon" },
@@ -106,8 +106,8 @@ const norm = s => s.toLocaleLowerCase("tr").trim();
 
 // Besinin hesabını değiştirmeyen kelimeler: baştan/sondan atılır ("ızgara tavuk" -> "tavuk")
 const FILLER = new Set(["pişmiş", "haşlanmış", "ızgara", "taze", "küçük", "büyük", "orta", "tane", "adet", "az", "bol"]);
-const GENERIC_G = { "yemek kaşığı": 20, "tatlı kaşığı": 10, bardak: 200, fincan: 80 };
-const UNITS = "gram|gr|g|ml|adet|dilim|kase|bardak|porsiyon|yemek kaşığı|tatlı kaşığı|kutu|fincan|kare|ölçek";
+const GENERIC_G = { "yemek kaşığı": 20, "tatlı kaşığı": 10, "çay kaşığı": 5, bardak: 200, fincan: 80 };
+const UNITS = "gram|gr|g|ml|adet|dilim|kase|bardak|porsiyon|yemek kaşığı|tatlı kaşığı|çay kaşığı|kutu|fincan|kare|ölçek";
 const WORD_NUM = { bir: 1, iki: 2, üç: 3, dört: 4, beş: 5 };
 
 // Tam eşleşme: besin adı (takma adlarından biri) tüm ifadeyi karşılamalı. Fazladan kelime varsa

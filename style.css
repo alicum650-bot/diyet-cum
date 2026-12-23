@@ -221,3 +221,9 @@ button.sec{background:linear-gradient(135deg,var(--brand-soft),color-mix(in srgb
 button,.sec{white-space:nowrap}
 .meal .item .in,.item small{white-space:normal}
 @media(max-width:340px){#app button.sec,#app button{padding-left:10px;padding-right:10px}}
+
+/* SPOR: açılır gün kartları v10 */
+.wkd>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:2px 0}
+.wkd>summary::-webkit-details-marker{display:none}
+.wkd>summary>div{flex:1;min-width:0}
+.wkd[open]>summary{margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}

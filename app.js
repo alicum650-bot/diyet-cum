@@ -124,7 +124,12 @@ function migrateProgram(mp) {
   const before = mp.days.length;
   mp.days = mp.days.filter(dy => !(dy.title === "Gün 4" && !(dy.ex || []).length));
   if (mp.days.length !== before) ch = true;
+  mp.days.forEach(dy => {
+    (dy.ex || []).forEach(e => { if (e.n === "Kardiyo" && e.s === "30 Dk") { e.s = "10 Dk"; ch = true; } });
+    if (/^Gün (4 · Full Body|5 · Tüm Vücut)/.test(dy.title) && !(dy.ex || []).some(e => e.n === "Kardiyo")) { dy.ex.push({ n: "Kardiyo", s: "10 Dk", note: "", rest: "" }); ch = true; }
+  });
   mp.days.forEach(dy => { if (TITLE_MAP[dy.title]) { dy.title = TITLE_MAP[dy.title]; ch = true; } });
+  mp.days.forEach(dy => { if (dy.title === "Karın Hareketleri" && dy.sub === undefined) { dy.sub = "Gün aşırı: 1 gün yap, 1 gün dinlen"; ch = true; } });
   if (ch) Object.values(S.days).forEach(d => { if (d && TITLE_MAP[d.workoutPlan]) d.workoutPlan = TITLE_MAP[d.workoutPlan]; });
   return ch;
 }
@@ -544,7 +549,7 @@ function renderWorkout() {
   const mp = S.myProgram;
   if (mp && migrateProgram(mp)) save();
   const myHtml = !mp ? `<div class="card"><b>🏋️ Kendi programım</b><div class="mu" style="margin:4px 0 10px">Salon programını (Gün 1-4 ve Karın Hareketleri) tek dokunuşla ekle. Sonra hareketleri düzenleyebilir, ekleyip silebilirsin.</div><button id="mp-load" style="width:100%">Programımı ekle</button></div>`
-    : mp.days.map((dy, di) => { const done = todayD.workoutPlan === dy.title; return `<details class="card wk wkd"><summary class="wk-head" data-k="mp${di}"><span class="wk-day">${/^Gün (\d)/.test(dy.title) ? dy.title.match(/^Gün (\d)/)[1] : "★"}</span><div><b>${esc(dy.title.replace(/^Gün \d+ · ?/, "") || dy.title)}</b><div class="mu">${dy.ex.length} hareket${done ? " · ✓ bugün yapıldı" : ""}</div></div></summary>
+    : mp.days.map((dy, di) => { const done = todayD.workoutPlan === dy.title; return `<details class="card wk wkd"><summary class="wk-head" data-k="mp${di}"><span class="wk-day">${/^Gün (\d)/.test(dy.title) ? dy.title.match(/^Gün (\d)/)[1] : "★"}</span><div><b>${esc(dy.title.replace(/^Gün \d+ · ?/, "") || dy.title)}</b><div class="mu">${dy.ex.length} hareket${dy.sub ? " · " + esc(dy.sub) : ""}${done ? " · ✓ bugün yapıldı" : ""}</div></div></summary>
       ${dy.ex.length ? dy.ex.map((e, ei) => `<div class="ex2"><div class="ex2-top"><span class="ex2-n">${ei + 1}</span><div class="ex2-t"><b>${esc(e.n)}${GYMINFO[e.n.toLowerCase()] ? `<span class="mu" style="font-weight:500"> · ${esc(GYMINFO[e.n.toLowerCase()].m.split(" · ")[0])}</span>` : ""}</b><small>${esc(e.s)}${e.note ? ` · <span style="color:var(--sand)">${esc(e.note)}</span>` : ""}${e.rest ? ` · ${esc(e.rest)} dinlenme` : ""}</small></div><span><button class="del" data-mpe="${di}:${ei}" title="Düzenle" style="color:var(--muted)">✎</button><button class="del" data-mpd="${di}:${ei}">✕</button></span></div>${EXIMG[e.n.toLowerCase()] ? `<details class="exfr-d"><summary class="mu">Hareketi gör</summary><div class="exfr"><img loading="lazy" alt="${esc(e.n)} başlangıç" src="img/ex/${EXIMG[e.n.toLowerCase()]}-0.webp"><img class="b" loading="lazy" alt="${esc(e.n)} bitiş" src="img/ex/${EXIMG[e.n.toLowerCase()]}-1.webp"></div>${gymInfo(e.n)}</details>` : GYMINFO[e.n.toLowerCase()] ? `<details class="exfr-d"><summary class="mu">Nasıl yapılır?</summary>${gymInfo(e.n)}</details>` : ""}</div>`).join("") : `<div class="mu" style="padding:8px 0">Bu güne henüz hareket eklenmedi.</div>`}
       <div class="row" style="margin-top:10px"><button class="sec" data-mpa="${di}" style="flex:1">+ Hareket ekle</button><button class="${done ? "" : "sec"}" data-wdone="${esc(dy.title)}" style="flex:1">${done ? "✓ Bugün yapıldı" : "Bugün yaptım"}</button></div></details>`; }).join("")
     + `<details style="margin-bottom:12px"><summary class="mu" style="cursor:pointer">⚙️ Program ayarları</summary><div class="row" style="margin-top:6px"><button class="del" id="mp-reset" style="color:var(--muted)">Programı varsayılana sıfırla</button><button class="del" id="mp-remove">Programı sil</button></div></details>`;

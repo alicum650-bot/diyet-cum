@@ -227,3 +227,20 @@ button,.sec{white-space:nowrap}
 .wkd>summary::-webkit-details-marker{display:none}
 .wkd>summary>div{flex:1;min-width:0}
 .wkd[open]>summary{margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+
+/* HAREKET GÖRSELİ v11: iki kare üst üste, otomatik geçiş */
+.exfr{display:block!important;position:relative;max-width:340px;margin:8px auto 0;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#fff}
+.exfr img{border:0!important;border-radius:0!important;width:100%;display:block}
+.exfr img.b{position:absolute;inset:0;height:100%;object-fit:contain;animation:exflip 2.6s ease-in-out infinite}
+@keyframes exflip{0%,35%{opacity:0}50%,85%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.exfr{display:grid!important;grid-template-columns:1fr 1fr;max-width:none}.exfr img.b{position:static;animation:none;opacity:1;height:auto}}
+.exinfo{display:grid;gap:7px;margin-top:10px}.exinfo div{font-size:13px;line-height:1.45;padding:9px 11px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+.exinfo span{display:block;font-size:11px;font-weight:750;color:var(--brand-2);margin-bottom:2px}
+/* DOKUNMA ALANLARI v12: en az ~44px */
+#app .del{min-width:40px;min-height:40px;display:inline-flex;align-items:center;justify-content:center}
+.meal .item .ia{flex-direction:row;gap:0}
+#app .chip{min-height:42px;display:inline-flex;align-items:center}
+#app details>summary{min-height:44px;display:flex;align-items:center}
+#app details>summary.wk-head{min-height:0}
+#app .sec,#app button{min-height:44px}
+#app .act-sport button,#app .wbtns button{min-height:44px}

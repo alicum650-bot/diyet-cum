@@ -1,6 +1,6 @@
 import { parseMeal, suggestFoods } from "./foods.js";
 import { EQUIPMENT, buildPlan } from "./workouts.js";
-import { EXINFO } from "./exinfo.js";
+import { EXINFO, GYMINFO } from "./exinfo.js";
 import { DEFAULT_PROGRAM, EXIMG } from "./myprogram.js";
 import { MENUS, macros, amountText, DAYS, SLOTS, dietOk, autoWeek, dayKcal, shoppingList, menuKcal, ALL_ING, CAT_ORDER, catOf, plainName, fridgeMatches, reviseDay } from "./menus.js";
 import { cloudStatus, cloudSignIn, cloudSignUp, cloudSignOut, cloudUpload, cloudDownload, cloudKeepLocal, scheduleCloudUpload } from "./sync.js";
@@ -126,6 +126,10 @@ function migrateProgram(mp) {
   mp.days.forEach(dy => { if (TITLE_MAP[dy.title]) { dy.title = TITLE_MAP[dy.title]; ch = true; } });
   if (ch) Object.values(S.days).forEach(d => { if (d && TITLE_MAP[d.workoutPlan]) d.workoutPlan = TITLE_MAP[d.workoutPlan]; });
   return ch;
+}
+function gymInfo(n) {
+  const g = GYMINFO[String(n).toLowerCase()]; if (!g) return "";
+  return `<div class="exinfo"><div><span>🎯 Çalışan kas</span>${esc(g.m)}</div><div><span>✅ Doğru form</span>${esc(g.t)}</div><div><span>⚠️ Sık hata</span>${esc(g.h)}</div></div>`;
 }
 function ringSvg(size, stroke, pct, color, track) {
   const r = (size - stroke) / 2, C = 2 * Math.PI * r, off = C * (1 - Math.min(Math.max(pct, 0), 100) / 100);
@@ -540,7 +544,7 @@ function renderWorkout() {
   if (mp && migrateProgram(mp)) save();
   const myHtml = !mp ? `<div class="card"><b>🏋️ Kendi programım</b><div class="mu" style="margin:4px 0 10px">Salon programını (Gün 1-4 ve Karın Hareketleri) tek dokunuşla ekle. Sonra hareketleri düzenleyebilir, ekleyip silebilirsin.</div><button id="mp-load" style="width:100%">Programımı ekle</button></div>`
     : mp.days.map((dy, di) => { const done = todayD.workoutPlan === dy.title; return `<details class="card wk wkd"><summary class="wk-head" data-k="mp${di}"><span class="wk-day">${/^Gün (\d)/.test(dy.title) ? dy.title.match(/^Gün (\d)/)[1] : "★"}</span><div><b>${esc(dy.title.replace(/^Gün \d+ · ?/, "") || dy.title)}</b><div class="mu">${dy.ex.length} hareket${done ? " · ✓ bugün yapıldı" : ""}</div></div></summary>
-      ${dy.ex.length ? dy.ex.map((e, ei) => `<div class="ex2"><div class="ex2-top"><span class="ex2-n">${ei + 1}</span><div class="ex2-t"><b>${esc(e.n)}</b><small>${esc(e.s)}${e.note ? ` · <span style="color:var(--sand)">${esc(e.note)}</span>` : ""}${e.rest ? ` · ${esc(e.rest)} dinlenme` : ""}</small></div><span><button class="del" data-mpe="${di}:${ei}" title="Düzenle" style="color:var(--muted)">✎</button><button class="del" data-mpd="${di}:${ei}">✕</button></span></div>${EXIMG[e.n.toLowerCase()] ? `<details class="exfr-d"><summary class="mu">Hareketi gör</summary><div class="exfr"><img loading="lazy" alt="${esc(e.n)} başlangıç" src="img/ex/${EXIMG[e.n.toLowerCase()]}-0.jpg"><img loading="lazy" alt="${esc(e.n)} bitiş" src="img/ex/${EXIMG[e.n.toLowerCase()]}-1.jpg"></div></details>` : ""}</div>`).join("") : `<div class="mu" style="padding:8px 0">Bu güne henüz hareket eklenmedi.</div>`}
+      ${dy.ex.length ? dy.ex.map((e, ei) => `<div class="ex2"><div class="ex2-top"><span class="ex2-n">${ei + 1}</span><div class="ex2-t"><b>${esc(e.n)}</b><small>${esc(e.s)}${e.note ? ` · <span style="color:var(--sand)">${esc(e.note)}</span>` : ""}${e.rest ? ` · ${esc(e.rest)} dinlenme` : ""}</small></div><span><button class="del" data-mpe="${di}:${ei}" title="Düzenle" style="color:var(--muted)">✎</button><button class="del" data-mpd="${di}:${ei}">✕</button></span></div>${EXIMG[e.n.toLowerCase()] ? `<details class="exfr-d"><summary class="mu">Hareketi gör</summary><div class="exfr"><img loading="lazy" alt="${esc(e.n)} başlangıç" src="img/ex/${EXIMG[e.n.toLowerCase()]}-0.webp"><img class="b" loading="lazy" alt="${esc(e.n)} bitiş" src="img/ex/${EXIMG[e.n.toLowerCase()]}-1.webp"></div>${gymInfo(e.n)}</details>` : GYMINFO[e.n.toLowerCase()] ? `<details class="exfr-d"><summary class="mu">Nasıl yapılır?</summary>${gymInfo(e.n)}</details>` : ""}</div>`).join("") : `<div class="mu" style="padding:8px 0">Bu güne henüz hareket eklenmedi.</div>`}
       <div class="row" style="margin-top:10px"><button class="sec" data-mpa="${di}" style="flex:1">+ Hareket ekle</button><button class="${done ? "" : "sec"}" data-wdone="${esc(dy.title)}" style="flex:1">${done ? "✓ Bugün yapıldı" : "Bugün yaptım"}</button></div></details>`; }).join("")
     + `<details style="margin-bottom:12px"><summary class="mu" style="cursor:pointer">⚙️ Program ayarları</summary><div class="row" style="margin-top:6px"><button class="del" id="mp-reset" style="color:var(--muted)">Programı varsayılana sıfırla</button><button class="del" id="mp-remove">Programı sil</button></div></details>`;
   $("#app").innerHTML = `<h1>Evde spor programı</h1><div class="card row sp"><div><b>Bu hafta</b><div class="mu">${wkNow.n >= w.days ? "Haftalık hedefe ulaştın 🎉" : `Hedefe ${w.days - wkNow.n} gün kaldı`}</div></div><div class="wk-count"><b>${wkNow.n}</b>/${w.days}</div></div>

@@ -30,3 +30,40 @@ export const EXINFO = {
   "Dambıl ile thruster": { m: "Tüm vücut", t: "Squat ile çök, kalkarken dambılları omuz üstüne it. Hafif dambılla, akıcı hareketle başla." },
   "İç mekân kardiyo: yerinde tempolu yürüyüş": { m: "Kardiyo", t: "Dışarı çıkamadığın günlerde yerinde tempolu yürüyüş. Kolları salla, tempoyu yavaş yavaş artır." }
 };
+
+// Salon programı hareketleri (küçük harfle anahtarlanır): m = çalışan kas, t = doğru form, h = sık yapılan hata
+export const GYMINFO = {
+  "chest press": { m: "Göğüs · Ön omuz · Arka kol", t: "Sırtını ve kalçanı sıraya yasla, kulpları göğüs hizasında tut. İterken omuzlarını geride sabit tut, kollar tam açılmadan dirsekleri kilitleme.", h: "Omuzların öne yuvarlanması ve ağırlığı ani bırakmak." },
+  "incline press machine": { m: "Üst göğüs · Ön omuz", t: "Koltuğu kulplar üst göğüs hizasına gelecek şekilde ayarla. Dirsekler gövdenin biraz önünde, kontrollü it ve yavaş indir.", h: "Dirsekleri çok yukarı açıp omuzu zorlamak." },
+  "decline press machine": { m: "Alt göğüs · Arka kol", t: "Göğüs kafesini yukarıda tut, kulpları göğsün alt kısmına doğru it. Dönüşte kollar gerilene kadar kontrollü ol.", h: "Beli sıradan kaldırıp ağırlığı sallayarak itmek." },
+  "dumbell fly": { m: "Göğüs", t: "Dirsekler hafif bükülü sabit kalsın, kolları geniş bir yay çizerek aç ve göğüs önünde birleştir. Dambılları göğüs hizasından aşağı indirme.", h: "Dirsekleri düzleştirip bükerek presse çevirmek, çok ağır almak." },
+  "incline dumbell fly": { m: "Üst göğüs", t: "Sırtı 30–45° eğimli sıraya yasla. Dirsekler hafif bükülü, kolları yay çizerek aç ve üstte birleştir.", h: "Çok geniş inip omuz ön kısmını germek." },
+  "cable crossover": { m: "Göğüs (iç ve alt kısım)", t: "Bir adım öne çık, gövdeyi hafif eğ. Kolları hafif bükülü tutup eller göğüs önünde birleşene kadar yay çizerek çek, sıkıştırıp yavaş aç.", h: "Gövdeyi sallayarak kablodan ivme almak." },
+  "alternate curl": { m: "Ön kol (biceps)", t: "Dirsekler gövdeye yakın sabit, dambılları sırayla kaldır ve üstte avuç içini yukarı çevir. İnişi yavaş yap.", h: "Omuzu ve beli geriye sallayarak kaldırmak." },
+  "cable curl": { m: "Ön kol (biceps)", t: "Kabloya yakın dur, dirsekleri gövdeye sabitle. Barı omuza doğru kıvır, üstte bir an sık ve yavaş indir.", h: "Dirsekleri öne atıp omuz ile çekmek." },
+  "cable hammer curl": { m: "Ön kol (biceps) · Ön kol alt kısım", t: "İpi avuçlar birbirine bakacak şekilde tut. Dirsekleri sabit tutarak çek, üstte ip uçlarını hafifçe aç.", h: "Bileği bükmek ve gövdeyi geri yatırmak." },
+  "concentration curl": { m: "Ön kol (biceps)", t: "Oturup dirseğini iç dizine yasla. Dambılı kontrollü kaldırıp üstte sık, ağırlığı yavaş indir.", h: "Dirseği dizden ayırıp omuzla ivme almak." },
+  "lat pull down": { m: "Sırt (kanat) · Ön kol", t: "Göğsü hafif öne çıkar, barı üst göğse doğru çek ve kürek kemiklerini birbirine yaklaştır. Yukarı çıkarken kolları tam uzat.", h: "Barı ensenin arkasına çekmek ve gövdeyi sallamak." },
+  "reverse lat pulldown": { m: "Sırt (alt kanat) · Ön kol", t: "Avuçlar sana dönük, dar tutuşla barı üst göğse çek. Dirsekleri gövdeye yaklaştır ve üstte sık.", h: "Omuzları kulağa çekip sadece kolla çekmek." },
+  "straight arm lat pull": { m: "Sırt (kanat)", t: "Kollar neredeyse düz, hafif öne eğil. Barı kalçaya doğru yay çizerek indir, kanatlarını sık ve yavaş çık.", h: "Dirsekleri bükerek çekmeye çevirmek." },
+  "seated cable row": { m: "Orta sırt · Arka omuz · Ön kol", t: "Dizler hafif bükülü, sırt dik. Kulpu karnına çek, kürek kemiklerini sık ve yavaş uzat.", h: "Gövdeyi ileri geri sallamak." },
+  "wide grip cable row": { m: "Üst sırt · Arka omuz", t: "Geniş tutuşla kulpu üst karna doğru çek. Dirsekler yanlara açık, göğüs yukarıda, üstte bir an sık.", h: "Omuzları kulağa kaldırmak." },
+  "dumbell row": { m: "Sırt · Arka omuz · Ön kol", t: "Bir elin ve dizin sıradadır, sırt yere paralel. Dambılı kalçaya doğru çek, dirsek gövdeye yakın; indirirken tam uzat.", h: "Gövdeyi döndürüp dambılı savurmak." },
+  "rear delt machine": { m: "Arka omuz · Orta sırt", t: "Göğsünü yastığa yasla, kolları yanlara doğru aç. Kürek kemiklerini hafifçe sık ve yavaş dön.", h: "Çok ağır alıp sırtı yaylandırmak." },
+  "dumbell shoulder press": { m: "Omuz · Arka kol", t: "Dambılları omuz hizasından yukarı it, kulakların yanında tam uzat. Karnı sık, beli çukurlaştırma.", h: "Beli geriye yaylandırıp ağırlığı sallamak." },
+  "machine shoulder press": { m: "Omuz · Arka kol", t: "Sırtı sıraya yasla, kulpları kulak hizasından yukarı it. İnişte kulplar omuz hizasında dursun.", h: "Boynu öne uzatmak, kolları tam açıp kilitlemek." },
+  "dumbell lateral raises": { m: "Yan omuz", t: "Dirsekler hafif bükülü, dambılları omuz hizasına kadar yana kaldır. Küçük parmak biraz yukarıda olsun, iniş yavaş.", h: "Omuzları kulağa çekip ağırlığı sallamak." },
+  "dumbell front raises": { m: "Ön omuz", t: "Dambılları omuz hizasına kadar öne kaldır, kontrollü indir. Gövde dik, karın sıkı.", h: "Gövdeyi geriye atarak kaldırmak." },
+  "triceps push down": { m: "Arka kol (triceps)", t: "Dirsekler gövdeye sabit, sadece ön kolları aşağı it. Altta kolları tam uzat, yukarıda dirsek açısı 90° civarı kalsın.", h: "Dirsekleri savurup gövdeyle itmek." },
+  "rope push down": { m: "Arka kol (triceps)", t: "İpi aşağı iterken uçlarını hafifçe aç. Dirsekler gövdeye yapışık, altta tam uzat ve sık.", h: "Öne eğilip vücut ağırlığıyla bastırmak." },
+  "reverse push down": { m: "Arka kol (triceps)", t: "Avuçlar yukarı bakacak şekilde tut. Dirsekleri sabitleyip aşağı it, altta kolu uzat.", h: "Dirsekleri öne açıp omuzu çalıştırmak." },
+  "one arm dumbell triceps extension": { m: "Arka kol (triceps)", t: "Dambılı baş arkasına indir, dirsek kulağın yanında ve yukarıyı göstersin. Kolu yukarı uzat, yavaş indir.", h: "Dirseği yana açmak ve beli yaylandırmak." },
+  "leg extension": { m: "Ön bacak (quadriceps)", t: "Sırtı yasla, makine dizle aynı hizada olsun. Bacakları uzatıp üstte bir an sık, yavaş indir.", h: "Kalçayı sıradan kaldırıp ağırlığı fırlatmak." },
+  "leg curl": { m: "Arka bacak (hamstring)", t: "Kalçan sıraya bassın. Topuklarını kalçana doğru çek, üstte sık ve yavaş uzat.", h: "Kalçayı yukarı kaldırıp ivme almak." },
+  "leg press": { m: "Ön bacak · Kalça", t: "Ayaklar omuz genişliğinde platformda, dizler ayak uçlarıyla aynı yöne baksın. Kontrollü indir, beli sıradan ayırma.", h: "Dizleri tam kilitlemek ve dizleri içe çökertmek." },
+  "standing calf raises": { m: "Baldır", t: "Ayak uçlarında tam yüksel, üstte bir an bekle. Aşağıda topuğu tam indirip baldırı ger.", h: "Hareketi yarım yapıp çok hızlı tekrar etmek." },
+  "crunch": { m: "Karın (üst)", t: "Sırtüstü yat, dizler bükülü. Omuzları yerden kaldırıp karnı sık, boynu elle çekme, yavaş in.", h: "Boynu çekmek ve tüm gövdeyi kaldırmak." },
+  "mountain climber": { m: "Karın · Omuz · Kalça", t: "Şınav pozisyonunda, vücut düz. Dizleri sırayla göğse doğru çek, kalça yukarı kalkmasın.", h: "Kalçayı yukarı kaldırmak ve hızla sallanmak." },
+  "plank": { m: "Karın · Omurga · Omuz", t: "Dirsekler omuz altında, vücut baştan topuğa düz. Karnı ve kalçayı sık, nefesini tutma.", h: "Belin çukurlaşması ya da kalçanın yukarı kalkması." },
+  "kardiyo": { m: "Kalp · Dayanıklılık", t: "Nefes alıp konuşabileceğin tempoda başla. Son dakikalarda tempoyu yavaşça düşürerek bitir.", h: "Isınmadan başlamak ya da aniden durmak." }
+};

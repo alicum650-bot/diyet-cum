@@ -50,7 +50,7 @@ export const DEFAULT_PROGRAM = {
   ]
 };
 
-// Hareket görselleri (img/ex/<ad>-0.jpg ve -1.jpg): Free Exercise DB, Unlicense (kamu malı) lisanslı.
+// Hareket görselleri (img/ex/<ad>-0.webp ve -1.webp): Free Exercise DB, Unlicense (kamu malı) lisanslı.
 export const EXIMG = {
  "chest press": "leverage-chest-press",
  "incline dumbell fly": "incline-dumbbell-flyes",

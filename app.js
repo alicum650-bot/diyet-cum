@@ -116,6 +116,17 @@ function planned(slot, d) {
 }
 // Dairesel gösterge: pct 0-100+, renkler CSS rengi
 const GLASS = `<svg viewBox="0 0 24 30" aria-hidden="true"><path class="gl-body" d="M3.5 3h17l-2 22.5a2.5 2.5 0 0 1-2.5 2.3H8a2.5 2.5 0 0 1-2.5-2.3z"/><path class="gl-water" d="M4.6 11h14.8l-1.4 14.4a1.6 1.6 0 0 1-1.6 1.5H7.6A1.6 1.6 0 0 1 6 25.4z"/><circle class="gl-b" cx="10" cy="19" r="1.1"/><circle class="gl-b" cx="14.2" cy="22.5" r="1"/><circle class="gl-b" cx="13.5" cy="16" r=".8"/></svg>`;
+// Eski program adlarını yenilerine çevirir (boş "Gün 4" silinir, Gün 5 → Gün 4 · Full Body, Karın → Karın Hareketleri)
+const TITLE_MAP = { "Gün 5 · Tüm Vücut": "Gün 4 · Full Body", "Karın · 1 gün yap 1 gün dinlen (haftada 3)": "Karın Hareketleri" };
+function migrateProgram(mp) {
+  let ch = false;
+  const before = mp.days.length;
+  mp.days = mp.days.filter(dy => !(dy.title === "Gün 4" && !(dy.ex || []).length));
+  if (mp.days.length !== before) ch = true;
+  mp.days.forEach(dy => { if (TITLE_MAP[dy.title]) { dy.title = TITLE_MAP[dy.title]; ch = true; } });
+  if (ch) Object.values(S.days).forEach(d => { if (d && TITLE_MAP[d.workoutPlan]) d.workoutPlan = TITLE_MAP[d.workoutPlan]; });
+  return ch;
+}
 function ringSvg(size, stroke, pct, color, track) {
   const r = (size - stroke) / 2, C = 2 * Math.PI * r, off = C * (1 - Math.min(Math.max(pct, 0), 100) / 100);
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${track}" stroke-width="${stroke}"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/></svg>`;
@@ -526,7 +537,8 @@ function renderWorkout() {
   const w = S.workout, plan = buildPlan({ equipment: S.equipment, days: w.days, level: w.level, walkOutside: w.walkOutside, goal: S.profile.goal });
   const wkNow = workoutWeeks().pop(), todayD = S.days[todayStr()] || {};
   const mp = S.myProgram;
-  const myHtml = !mp ? `<div class="card"><b>🏋️ Kendi programım</b><div class="mu" style="margin:4px 0 10px">Salon programını (Gün 1-5 ve Karın) tek dokunuşla ekle. Sonra hareketleri düzenleyebilir, ekleyip silebilirsin.</div><button id="mp-load" style="width:100%">Programımı ekle</button></div>`
+  if (mp && migrateProgram(mp)) save();
+  const myHtml = !mp ? `<div class="card"><b>🏋️ Kendi programım</b><div class="mu" style="margin:4px 0 10px">Salon programını (Gün 1-4 ve Karın Hareketleri) tek dokunuşla ekle. Sonra hareketleri düzenleyebilir, ekleyip silebilirsin.</div><button id="mp-load" style="width:100%">Programımı ekle</button></div>`
     : mp.days.map((dy, di) => { const done = todayD.workoutPlan === dy.title; return `<details class="card wk wkd"><summary class="wk-head" data-k="mp${di}"><span class="wk-day">${/^Gün (\d)/.test(dy.title) ? dy.title.match(/^Gün (\d)/)[1] : "★"}</span><div><b>${esc(dy.title.replace(/^Gün \d+ · ?/, "") || dy.title)}</b><div class="mu">${dy.ex.length} hareket${done ? " · ✓ bugün yapıldı" : ""}</div></div></summary>
       ${dy.ex.length ? dy.ex.map((e, ei) => `<div class="ex2"><div class="ex2-top"><span class="ex2-n">${ei + 1}</span><div class="ex2-t"><b>${esc(e.n)}</b><small>${esc(e.s)}${e.note ? ` · <span style="color:var(--sand)">${esc(e.note)}</span>` : ""}${e.rest ? ` · ${esc(e.rest)} dinlenme` : ""}</small></div><span><button class="del" data-mpe="${di}:${ei}" title="Düzenle" style="color:var(--muted)">✎</button><button class="del" data-mpd="${di}:${ei}">✕</button></span></div>${EXIMG[e.n.toLowerCase()] ? `<details class="exfr-d"><summary class="mu">Hareketi gör</summary><div class="exfr"><img loading="lazy" alt="${esc(e.n)} başlangıç" src="img/ex/${EXIMG[e.n.toLowerCase()]}-0.jpg"><img loading="lazy" alt="${esc(e.n)} bitiş" src="img/ex/${EXIMG[e.n.toLowerCase()]}-1.jpg"></div></details>` : ""}</div>`).join("") : `<div class="mu" style="padding:8px 0">Bu güne henüz hareket eklenmedi.</div>`}
       <div class="row" style="margin-top:10px"><button class="sec" data-mpa="${di}" style="flex:1">+ Hareket ekle</button><button class="${done ? "" : "sec"}" data-wdone="${esc(dy.title)}" style="flex:1">${done ? "✓ Bugün yapıldı" : "Bugün yaptım"}</button></div></details>`; }).join("")

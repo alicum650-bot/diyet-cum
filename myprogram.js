@@ -32,8 +32,7 @@ export const DEFAULT_PROGRAM = {
       E("Dumbell front raises", "2 Set 10 Tekrar"),
       E("Rear delt machine", "2-3 Set 12 Tekrar"),
       E("Kardiyo", "30 Dk", "", "")] },
-    { title: "Gün 4", ex: [] },
-    { title: "Gün 5 · Tüm Vücut", ex: [
+    { title: "Gün 4 · Full Body", ex: [
       E("Leg extension", "3 Set 12-11-10 Tekrar", "Süper Set (2. hareket ile)"),
       E("Leg curl", "3 Set 12-11-10 Tekrar"),
       E("Decline press machine", "2-3 Set 12 Tekrar"),
@@ -44,7 +43,7 @@ export const DEFAULT_PROGRAM = {
       E("Dumbell lateral raises", "2-3 Set MAX Tekrar"),
       E("Cable curl", "3 Set 12 Tekrar"),
       E("Rope push down", "2-3 Set 12 Tekrar")] },
-    { title: "Karın · 1 gün yap 1 gün dinlen (haftada 3)", ex: [
+    { title: "Karın Hareketleri", ex: [
       E("Crunch", "2-3 Set 15 Tekrar"),
       E("Mountain climber", "2-3 Set 12 Tekrar", "Süper Set (3. hareket ile)"),
       E("Plank", "2-3 Set MAX Saniye")] }

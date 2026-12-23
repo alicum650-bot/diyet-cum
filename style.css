@@ -217,3 +217,7 @@ button.sec{background:linear-gradient(135deg,var(--brand-soft),color-mix(in srgb
 .act-tiles .bar{display:block;height:6px;border-radius:9px;background:color-mix(in srgb,#7b6bd6 18%,var(--surface-2));margin-top:6px;overflow:hidden}.act-tiles .bar u{display:block;height:100%;background:#7b6bd6;border-radius:9px}
 .act-sport{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.act-sport button{width:auto;flex:none}
 @media(max-width:380px){.act-tiles{grid-template-columns:1fr 1fr}.act-tiles .steps{grid-column:1/-1}}
+/* MOBİL v9 */
+button,.sec{white-space:nowrap}
+.meal .item .in,.item small{white-space:normal}
+@media(max-width:340px){#app button.sec,#app button{padding-left:10px;padding-right:10px}}

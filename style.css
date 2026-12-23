@@ -217,3 +217,9 @@ button.sec{background:linear-gradient(135deg,var(--brand-soft),color-mix(in srgb
 .act-tiles .bar{display:block;height:6px;border-radius:9px;background:color-mix(in srgb,#7b6bd6 18%,var(--surface-2));margin-top:6px;overflow:hidden}.act-tiles .bar u{display:block;height:100%;background:#7b6bd6;border-radius:9px}
 .act-sport{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.act-sport button{width:auto;flex:none}
 @media(max-width:380px){.act-tiles{grid-template-columns:1fr 1fr}.act-tiles .steps{grid-column:1/-1}}
+
+/* SPOR: açılır gün kartları v10 */
+.wkd>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:2px 0}
+.wkd>summary::-webkit-details-marker{display:none}
+.wkd>summary>div{flex:1;min-width:0}
+.wkd[open]>summary{margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}

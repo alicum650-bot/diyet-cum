@@ -1,6 +1,7 @@
 import { parseMeal, suggestFoods } from "./foods.js";
 import { EQUIPMENT, buildPlan } from "./workouts.js";
 import { EXINFO } from "./exinfo.js";
+import { DEFAULT_PROGRAM } from "./myprogram.js";
 import { MENUS, macros, amountText, DAYS, SLOTS, dietOk, autoWeek, dayKcal, shoppingList, menuKcal, ALL_ING, CAT_ORDER, catOf, plainName, fridgeMatches, reviseDay } from "./menus.js";
 import { cloudStatus, cloudSignIn, cloudSignUp, cloudSignOut, cloudUpload, cloudDownload, cloudKeepLocal, scheduleCloudUpload } from "./sync.js";
 
@@ -30,7 +31,7 @@ const dkey = n => `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0"
 const todayStr = () => dkey(new Date());
 
 // ---------- Durum ----------
-const defaults = { profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true, favorites: [], customFoods: [] };
+const defaults = { profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true, favorites: [], customFoods: [], myProgram: null };
 let S = (() => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { ...defaults }; } })();
 const save = () => {
   S.localUpdatedAt = new Date().toISOString();
@@ -513,16 +514,32 @@ function renderMenu() {
 function renderWorkout() {
   const w = S.workout, plan = buildPlan({ equipment: S.equipment, days: w.days, level: w.level, walkOutside: w.walkOutside, goal: S.profile.goal });
   const wkNow = workoutWeeks().pop(), todayD = S.days[todayStr()] || {};
-  $("#app").innerHTML = `<h1>Evde spor programı</h1>
+  const mp = S.myProgram;
+  const myHtml = !mp ? `<div class="card"><b>🏋️ Kendi programım</b><div class="mu" style="margin:4px 0 10px">Salon programını (Gün 1-5 ve Karın) tek dokunuşla ekle. Sonra hareketleri düzenleyebilir, ekleyip silebilirsin.</div><button id="mp-load" style="width:100%">Programımı ekle</button></div>`
+    : mp.days.map((dy, di) => { const done = todayD.workoutPlan === dy.title; return `<div class="card wk"><div class="wk-head"><span class="wk-day">${/^Gün (\d)/.test(dy.title) ? dy.title.match(/^Gün (\d)/)[1] : "★"}</span><div><b>${esc(dy.title.replace(/^Gün \d+ · ?/, "") || dy.title)}</b><div class="mu">${dy.ex.length} hareket</div></div></div>
+      ${dy.ex.length ? dy.ex.map((e, ei) => `<div class="ex2"><div class="ex2-top"><span class="ex2-n">${ei + 1}</span><div class="ex2-t"><b>${esc(e.n)}</b><small>${esc(e.s)}${e.note ? ` · <span style="color:var(--sand)">${esc(e.note)}</span>` : ""}${e.rest ? ` · ${esc(e.rest)} dinlenme` : ""}</small></div><span><button class="del" data-mpe="${di}:${ei}" title="Düzenle" style="color:var(--muted)">✎</button><button class="del" data-mpd="${di}:${ei}">✕</button></span></div></div>`).join("") : `<div class="mu" style="padding:8px 0">Bu güne henüz hareket eklenmedi.</div>`}
+      <div class="row" style="margin-top:10px"><button class="sec" data-mpa="${di}" style="flex:1">+ Hareket ekle</button><button class="${done ? "" : "sec"}" data-wdone="${esc(dy.title)}" style="flex:1">${done ? "✓ Bugün yapıldı" : "Bugün yaptım"}</button></div></div>`; }).join("")
+    + `<div class="row" style="margin-bottom:12px"><button class="del" id="mp-reset" style="color:var(--muted)">Programı varsayılana sıfırla</button><button class="del" id="mp-remove">Programı sil</button></div>`;
+  $("#app").innerHTML = `<h1>Evde spor programı</h1>${myHtml}
   <div class="card row sp"><div><b>Bu hafta</b><div class="mu">${wkNow.n >= w.days ? "Haftalık hedefe ulaştın 🎉" : `Hedefe ${w.days - wkNow.n} gün kaldı`}</div></div><div class="wk-count"><b>${wkNow.n}</b>/${w.days}</div></div>
-  <div class="card"><b>Elindeki ekipman</b>
+  <details class="card" ${mp ? "" : "open"}><summary><b>🏠 Evde otomatik program</b><span class="mu"> · ekipmana göre</span></summary><div style="margin-top:10px"><b>Elindeki ekipman</b>
     <div class="chips" style="margin-top:8px">${EQUIPMENT.map(e => `<button class="chip ${S.equipment.includes(e.id) ? "on" : ""}" data-eq="${e.id}">${e.label}</button>`).join("")}</div>
     <div class="grid2"><div><label>Haftada gün</label><select id="wd">${[2, 3, 4, 5].map(n => `<option ${w.days === n ? "selected" : ""}>${n}</option>`).join("")}</select></div>
     <div><label>Seviye</label><select id="wl">${[["beginner", "Başlangıç"], ["intermediate", "Orta"], ["advanced", "İleri"]].map(([v, l]) => `<option value="${v}" ${w.level === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
-    <label><input type="checkbox" id="wo" ${w.walkOutside ? "checked" : ""} style="width:auto"> Dışarı çıkıp yürüyebiliyorum</label>
-  </div>
+    <label><input type="checkbox" id="wo" ${w.walkOutside ? "checked" : ""} style="width:auto"> Dışarı çıkıp yürüyebiliyorum</label></div>
   ${plan.map(p => `<div class="card wk"><div class="wk-head"><span class="wk-day">${p.day}</span><div><b>${esc(p.title)}</b><div class="mu">${p.exercises.length} hareket · tahmini ${Math.max(20, p.exercises.length * 6)} dk</div></div></div>${p.exercises.map((e, n) => { const info = EXINFO[e.n]; return `<div class="ex2"><div class="ex2-top"><span class="ex2-n">${n + 1}</span><div class="ex2-t"><b>${esc(e.n)}</b>${info ? `<small>${esc(info.m)}</small>` : ""}</div><span class="setpill">${esc(e.d)}</span></div>${info ? `<details><summary class="mu">Nasıl yapılır?</summary><div class="mu" style="margin-top:4px">${esc(info.t)}</div></details>` : ""}</div>`; }).join("")}<div class="mu" style="margin-top:10px">${p.note}</div><button class="${todayD.workoutPlan === "Gün " + p.day + " · " + p.title ? "" : "sec"}" style="width:100%;margin-top:10px" data-wdone="Gün ${p.day} · ${esc(p.title)}">${todayD.workoutPlan === "Gün " + p.day + " · " + p.title ? "✓ Bugün yapıldı" : "Bugün bu antrenmanı yaptım"}</button></div>`).join("")}
+  </details>
   <div class="note">Ağrı, baş dönmesi veya sağlık sorunun varsa programa başlamadan önce doktoruna danış.</div>`;
+  if ($("#mp-load")) $("#mp-load").onclick = () => { S.myProgram = JSON.parse(JSON.stringify(DEFAULT_PROGRAM)); save(); renderWorkout(); toast("Program eklendi"); };
+  if ($("#mp-reset")) $("#mp-reset").onclick = () => { if (confirm("Program varsayılan haline dönecek; yaptığın düzenlemeler silinecek. Devam edilsin mi?")) { S.myProgram = JSON.parse(JSON.stringify(DEFAULT_PROGRAM)); save(); renderWorkout(); } };
+  if ($("#mp-remove")) $("#mp-remove").onclick = () => { if (confirm("Programın tamamı silinecek. Devam edilsin mi?")) { S.myProgram = null; save(); renderWorkout(); } };
+  document.querySelectorAll("[data-mpd]").forEach(b => b.onclick = () => { const [di, ei] = b.dataset.mpd.split(":").map(Number); const e = mp.days[di].ex[ei]; if (!confirm(`"${e.n}" silinsin mi?`)) return; mp.days[di].ex.splice(ei, 1); save(); renderWorkout(); });
+  document.querySelectorAll("[data-mpe]").forEach(b => b.onclick = () => { const [di, ei] = b.dataset.mpe.split(":").map(Number), e = mp.days[di].ex[ei];
+    const n = prompt("Hareket adı:", e.n); if (n === null) return; const st = prompt("Set / tekrar:", e.s); if (st === null) return; const nt = prompt("Not (ör. Drop Set, boş bırakabilirsin):", e.note || ""); if (nt === null) return;
+    Object.assign(e, { n: n.trim().slice(0, 80) || e.n, s: st.trim().slice(0, 80), note: nt.trim().slice(0, 80) }); save(); renderWorkout(); });
+  document.querySelectorAll("[data-mpa]").forEach(b => b.onclick = () => { const di = +b.dataset.mpa;
+    const n = prompt("Hareket adı:"); if (!n || !n.trim()) return; const st = prompt("Set / tekrar (ör. 3 Set 12 Tekrar):", "3 Set 12 Tekrar"); if (st === null) return;
+    mp.days[di].ex.push({ n: n.trim().slice(0, 80), s: st.trim().slice(0, 80), note: "", rest: "45sn" }); save(); renderWorkout(); });
   document.querySelectorAll("[data-wdone]").forEach(b => b.onclick = () => {
     const d = day(todayStr()), name = b.dataset.wdone;
     if (d.workout && d.workoutPlan === name) { delete d.workout; delete d.workoutPlan; toast("Antrenman işareti kaldırıldı"); }
@@ -691,6 +708,8 @@ function cleanImport(raw) {
   const w = data.workout || {};
   out.workout = { days: [2, 3, 4, 5].includes(+w.days) ? +w.days : 3, level: ["beginner", "intermediate", "advanced"].includes(w.level) ? w.level : "beginner", walkOutside: !!w.walkOutside };
   out.favorites = Array.isArray(data.favorites) ? data.favorites.filter(i => i && typeof i === "object" && i.name).slice(0, 40).map(i => ({ name: String(i.name).slice(0, 120), desc: String(i.desc ?? "").slice(0, 120), kcal: num(i.kcal), p: num(i.p), c: num(i.c), f: num(i.f), ...(i.ai ? { ai: true } : {}) })) : [];
+  const mpd = data.myProgram;
+  out.myProgram = mpd && Array.isArray(mpd.days) ? { name: String(mpd.name || "Programım").slice(0, 60), days: mpd.days.slice(0, 14).map(dy => ({ title: String((dy && dy.title) || "Gün").slice(0, 80), ex: (Array.isArray(dy && dy.ex) ? dy.ex : []).slice(0, 40).filter(e => e && e.n).map(e => ({ n: String(e.n).slice(0, 80), s: String(e.s || "").slice(0, 80), note: String(e.note || "").slice(0, 80), rest: String(e.rest || "").slice(0, 20) })) })) } : null;
   out.customFoods = Array.isArray(data.customFoods) ? data.customFoods.filter(f => f && f.pp && Array.isArray(f.a) && f.a[0] && Array.isArray(f.k) && f.k.length === 4).slice(0, 100).map(f => ({ n: String(f.n || f.a[0]).slice(0, 80), a: f.a.slice(0, 4).map(x => String(x).toLocaleLowerCase("tr").slice(0, 80)), k: f.k.map(x => num(x)), unit: 1, unitName: "porsiyon", pp: true })) : [];
   out.planDiet = DIETS.some(([v]) => v === data.planDiet) ? data.planDiet : "all";
   out.snacks = typeof data.snacks === "boolean" ? data.snacks : true;
@@ -717,7 +736,8 @@ function applyImport(inc, mode) {
     for (const f of inc.favorites) if (!favorites.some(y => favKey(y) === favKey(f))) favorites.push(f);
     const customFoods = [...(S.customFoods || [])];
     for (const f of inc.customFoods) if (!customFoods.some(y => y.a[0] === f.a[0])) customFoods.push(f);
-    S = { ...base, days, supps, favorites: favorites.slice(0, 40), customFoods: customFoods.slice(0, 100), lastBackup: S.lastBackup };
+    const myProgram = S.myProgram || inc.myProgram || null;
+    S = { ...base, myProgram, days, supps, favorites: favorites.slice(0, 40), customFoods: customFoods.slice(0, 100), lastBackup: S.lastBackup };
   }
   pruneEmpty(); save(); viewDate = todayStr();
 }

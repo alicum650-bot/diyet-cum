@@ -194,3 +194,13 @@ button.sec{background:linear-gradient(135deg,var(--brand-soft),color-mix(in srgb
 .macro-rings .ring svg{width:88px!important;height:88px!important}.macro-rings .ring .rc b{font-size:15px}
 .macro-rings .rem{font-size:11px;font-weight:700;margin-top:3px;color:var(--hero-accent)}.macro-rings .rem.over{color:#ffb4a0}
 @media(max-width:380px){.macro-rings .ring svg{width:72px!important;height:72px!important}}
+
+/* ÖĞÜN KARTLARI v7 */
+.meal h3 .mt{display:flex;flex-direction:column;min-width:0}.meal h3 .mt b{font-weight:760;font-size:15.5px}.meal h3 .mt small{font-size:11.5px;color:var(--muted);font-weight:500;margin-top:1px}
+.meal .item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
+.meal .item .in{font-weight:650}.meal .item .ik{text-align:right;line-height:1.1}.meal .item .ik b{font-size:16px;font-weight:800}.meal .item .ik small{display:block;margin:0;font-size:10.5px}
+.meal .item .ia{display:flex;flex-direction:column;align-items:center}.meal .item .ia .del{padding:2px 6px;line-height:1.3}
+.mc{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}.mc i{font-style:normal;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px}
+.mc .p{background:color-mix(in srgb,var(--p) 14%,transparent);color:var(--p)}.mc .c{background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)}.mc .f{background:color-mix(in srgb,var(--f) 16%,transparent);color:var(--f)}
+.meal.empty{padding-top:12px;padding-bottom:12px}.meal.empty h3{margin:0}.meal.empty .row{margin-top:10px!important}.meal.empty .row>button{min-height:40px;padding:8px 12px;font-size:13px}
+.meal .item>div:first-child{min-width:0;max-width:100%}.meal .item .in{display:block;overflow-wrap:anywhere;word-break:break-word}.meal .item small{overflow-wrap:anywhere}

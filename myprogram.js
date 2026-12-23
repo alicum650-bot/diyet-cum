@@ -50,3 +50,39 @@ export const DEFAULT_PROGRAM = {
       E("Plank", "2-3 Set MAX Saniye")] }
   ]
 };
+
+// Hareket görselleri (img/ex/<ad>-0.jpg ve -1.jpg): Free Exercise DB, Unlicense (kamu malı) lisanslı.
+export const EXIMG = {
+ "chest press": "leverage-chest-press",
+ "incline dumbell fly": "incline-dumbbell-flyes",
+ "incline press machine": "leverage-incline-chest-press",
+ "cable crossover": "cable-crossover",
+ "alternate curl": "alternate-incline-dumbbell-curl",
+ "cable hammer curl": "cable-hammer-curls-rope-attachment",
+ "concentration curl": "concentration-curls",
+ "lat pull down": "wide-grip-lat-pulldown",
+ "seated cable row": "seated-cable-rows",
+ "wide grip cable row": "seated-cable-rows",
+ "straight arm lat pull": "straight-arm-pulldown",
+ "triceps push down": "triceps-pushdown",
+ "reverse push down": "reverse-grip-triceps-pushdown",
+ "one arm dumbell triceps extension": "dumbbell-one-arm-triceps-extension",
+ "leg extension": "leg-extensions",
+ "leg press": "leg-press",
+ "leg curl": "lying-leg-curls",
+ "standing calf raises": "standing-calf-raises",
+ "dumbell shoulder press": "dumbbell-shoulder-press",
+ "dumbell lateral raises": "side-lateral-raise",
+ "dumbell front raises": "front-dumbbell-raise",
+ "rear delt machine": "reverse-machine-flyes",
+ "decline press machine": "leverage-decline-chest-press",
+ "dumbell fly": "dumbbell-flyes",
+ "reverse lat pulldown": "underhand-cable-pulldowns",
+ "dumbell row": "one-arm-dumbbell-row",
+ "machine shoulder press": "machine-shoulder-military-press",
+ "cable curl": "standing-biceps-cable-curl",
+ "rope push down": "triceps-pushdown-rope-attachment",
+ "crunch": "crunches",
+ "mountain climber": "mountain-climbers",
+ "plank": "plank"
+};

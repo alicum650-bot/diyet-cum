@@ -249,3 +249,13 @@ button,.sec{white-space:nowrap}
 .meal .item .inl{display:inline;font-weight:500;color:var(--muted);font-size:12.5px}
 .text-button{border:1px solid var(--line)!important;border-radius:12px!important;padding:9px 16px!important;background:var(--surface-2)!important;color:var(--ink)!important;font-weight:650!important;text-decoration:none!important;min-height:44px}
 @media(min-width:900px){.wkpage{column-span:all;display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}.wkpage>.card{margin:0}.weekgrid{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:16px}.weekgrid>.card{margin:0}}
+
+/* SON İŞLER v14: öğün kartı kenarı (hilal artefaktı), tablet iki sütun */
+.meal{border-left:1px solid var(--line)!important;position:relative}
+.meal::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:color-mix(in srgb,var(--brand-2) 55%,var(--line))}
+@media(min-width:740px) and (max-width:899px){
+ #app{max-width:900px;column-count:2;column-gap:16px}
+ #app>*{break-inside:avoid}
+ #app>h1,#app>.daynav,#app>.chips,#app>.note,#app>.hero,#app>button#shot{column-span:all}
+ .wkpage{column-span:all;display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}.wkpage>.card{margin:0}.weekgrid{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:16px}.weekgrid>.card{margin:0}
+}

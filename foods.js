@@ -24,6 +24,8 @@ export const FOODS = [
   { n: "ton balığı (konserve, süzülmüş)", a: ["ton balığı", "ton"], k: [116, 26, 0, 1], unit: 80, unitName: "porsiyon" },
   { n: "somon (pişmiş)", a: ["somon"], k: [206, 22, 0, 12], unit: 120, unitName: "porsiyon" },
   { n: "pirinç pilavı", a: ["pilav", "pirinç pilavı"], k: [130, 2.7, 28, 0.3], tbsp: 12, unit: 150, unitName: "porsiyon" },
+  { n: "bulgur pilavı (yağlı)", a: ["yağlı bulgur pilavı", "bulgur pilavı yağlı", "tereyağlı bulgur pilavı"], k: [135, 3.1, 19, 5], tbsp: 12, unit: 150, unitName: "porsiyon" },
+  { n: "kuru fasulye (yağlı)", a: ["yağlı kuru fasulye", "kuru fasulye yağlı", "ev yapımı kuru fasulye"], k: [140, 6.5, 14, 6.5], unit: 200, unitName: "porsiyon" },
   { n: "bulgur pilavı", a: ["bulgur", "bulgur pilavı"], k: [83, 3, 18.6, 0.2], tbsp: 12, unit: 150, unitName: "porsiyon" },
   { n: "makarna (pişmiş)", a: ["makarna"], k: [131, 5, 25, 1.1], unit: 180, unitName: "porsiyon" },
   { n: "patates (haşlanmış)", a: ["patates", "haşlanmış patates"], k: [87, 1.9, 20, 0.1], unit: 150, unitName: "adet" },

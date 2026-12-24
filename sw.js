@@ -1,4 +1,4 @@
-const CACHE = "diyetim-premium-v26";
+const CACHE = "diyetim-premium-v27";
 const FILES = ["./", "index.html", "style.css", "app.js", "foods.js", "workouts.js", "menus.js", "exinfo.js", "myprogram.js", "manifest.json", "icon.svg", "sync.js", "config.js", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 // Hareket görselleri ayrı, kalıcı önbellekte tutulur (sürüm yükselince yeniden inmez)
 const IMG_CACHE = "diyetim-img-v1";

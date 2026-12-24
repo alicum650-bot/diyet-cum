@@ -2,7 +2,7 @@ import { parseMeal, suggestFoods } from "./foods.js";
 import { EQUIPMENT, buildPlan } from "./workouts.js";
 import { EXINFO, GYMINFO } from "./exinfo.js";
 import { DEFAULT_PROGRAM, EXIMG } from "./myprogram.js";
-import { MENUS, macros, amountText, DAYS, SLOTS, dietOk, autoWeek, dayKcal, shoppingList, menuKcal, ALL_ING, CAT_ORDER, catOf, plainName, fridgeMatches, reviseDay } from "./menus.js";
+import { MENUS, macros, amountText, DAYS, SLOTS, dietOk, autoWeek, dayKcal, shoppingList, menuKcal, ALL_ING, CAT_ORDER, catOf, plainName, fridgeMatches, reviseDay, suggestMenus } from "./menus.js";
 import { cloudStatus, cloudSignIn, cloudSignUp, cloudSignOut, cloudUpload, cloudDownload, cloudKeepLocal, scheduleCloudUpload, cloudResetPassword, cloudRecoveryToken, cloudSetNewPassword } from "./sync.js";
 
 const $ = s => document.querySelector(s);
@@ -31,7 +31,7 @@ const dkey = n => `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0"
 const todayStr = () => dkey(new Date());
 
 // ---------- Durum ----------
-const defaults = { profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true, favorites: [], customFoods: [], myProgram: null, lifts: {} };
+const defaults = { profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true, favorites: [], customFoods: [], myProgram: null, lifts: {}, dislikes: [] };
 let S = (() => {
   const raw = localStorage.getItem(KEY);
   try { return { ...defaults, ...JSON.parse(raw) }; }
@@ -247,6 +247,7 @@ function renderToday() {
     <div class="macro-rings">${[[t.p, g.protein, "Protein", "var(--hero-ink)"], [t.c, g.carb, "Karbonhidrat", "var(--hero-accent)"], [t.f, g.fat, "Yağ", "#e9a58d"]].map(([v, goal, lbl, col]) => `<div><div class="ring">${ringSvg(66, 7, goal ? v / goal * 100 : 0, col, "var(--hero-track)")}<div class="rc"><b>${goal ? Math.round(v / goal * 100) : 0}%</b></div></div><div class="lbl">${lbl}</div><div class="val">${Math.round(v)} / ${goal} g</div><div class="rem ${goal && v > goal ? "over" : ""}">${goal ? (v > goal ? Math.round(v - goal) + " g fazla" : Math.round(goal - v) + " g kaldı") : ""}</div></div>`).join("")}</div>
   </div>
   ${dayReviewCard(d, t, g, budget, isToday)}
+  ${suggestCard(d, t, g, budget, isToday)}
   ${MEALS.map(([id, name]) => {
     const items = d.meals[id], mt = sum(items);
     return `<div class="card meal${items.length ? "" : " empty"}"><h3><span><i class="meal-ico" style="font-style:normal">${MEAL_ICON[id]}</i><span class="mt"><b>${name}</b>${items.length ? `<small>${items.length} kalem · P ${Math.round(mt.p)} · K ${Math.round(mt.c)} · Y ${Math.round(mt.f)}</small>` : `<small>${(d.skipped || {})[id] ? "Atlandı" : "Henüz eklenmedi"}</small>`}</span></span>${items.length ? `<span class="kpill">${Math.round(mt.kcal)} kcal</span>` : ""}</h3>
@@ -305,6 +306,14 @@ function renderToday() {
     if (d.skipped) delete d.skipped[slot];
     save(); renderToday(); toast(`${m.name} eklendi`);
   });
+  document.querySelectorAll("[data-sug]").forEach(el => el.onclick = () => {
+    const [id, slot] = el.dataset.sug.split(":"), m = MENUS.find(x => x.id === id); if (!m) return;
+    const mc = macros(m);
+    d.meals[slot].push({ name: m.name, desc: "1 porsiyon", kcal: mc.kcal, p: mc.p, c: mc.c, f: mc.f });
+    if (d.skipped) delete d.skipped[slot];
+    save(); renderToday(); toast(`${m.name} eklendi`);
+  });
+  if ($("#sdl")) $("#sdl").onchange = e => { S.dislikes = [...new Set(e.target.value.split(",").map(x => x.trim().toLocaleLowerCase("tr")).filter(Boolean))].slice(0, 30); save(); renderToday(); };
   document.querySelectorAll("[data-sp]").forEach(el => el.onclick = () => { const id = el.dataset.sp; (d.supps ||= {})[id] = !d.supps[id]; save(); renderToday(); });
   document.querySelectorAll("[data-spdel]").forEach(el => el.onclick = () => { S.supps = S.supps.filter(x => x.id !== el.dataset.spdel); save(); renderToday(); });
   if ($("#spadd")) $("#spadd").onclick = () => {
@@ -685,6 +694,23 @@ function renderWorkout() {
 
 // ---------- İlerleme: kilo grafiği + haftalık özet ----------
 // Son 7 gün protein tutarlılığı + son haftaların kilo eğilimi (pasif bilgi kartı; öneri verirken alt sınırın altına inmez)
+// Akıllı öneri: yalnızca bugün; kalan kalori, protein açığı, diyet tercihi, sevmedikleri ve buzdolabına göre
+const SLOT_NAME = { kahvalti: "Kahvaltı", ogle: "Öğle yemeği", aksam: "Akşam yemeği", ara: "Ara öğün" };
+function nextSlot(d) {
+  const h = new Date().getHours(), order = ["kahvalti", "ogle", "aksam"], start = h < 11 ? 0 : h < 16 ? 1 : 2;
+  const open = id => !d.meals[id].length && !(d.skipped || {})[id];
+  return order.slice(start).find(open) || order.find(open) || "ara";
+}
+function suggestCard(d, t, g, budget, isToday) {
+  if (!isToday) return "";
+  const slot = nextSlot(d), remKcal = Math.round(budget - t.kcal), remP = Math.round(g.protein - t.p);
+  const dl = `<details style="margin-top:8px"><summary class="mu">Sevmediğim besinler${S.dislikes.length ? ` (${S.dislikes.length})` : ""}</summary><input id="sdl" placeholder="örn: mantar, karnabahar" value="${esc(S.dislikes.join(", "))}"><div class="mu" style="margin-top:4px">Virgülle ayır; bu besinleri içeren öneriler gösterilmez.</div></details>`;
+  if (remKcal < 100) return `<div class="card rv"><b>💡 Öneri</b><div class="mu" style="margin-top:6px">Bugünkü kalori bütçen neredeyse doldu${remP > 10 ? `; protein açığın ${remP} g, istersen düşük kalorili protein kaynaklarına (yoğurt, lor, yumurta) bakabilirsin` : ""}.</div>${dl}</div>`;
+  const list = suggestMenus({ slot, remKcal, remP, diet: S.planDiet, dislikes: S.dislikes, fridge: S.fridge });
+  return `<div class="card rv"><b>💡 ${SLOT_NAME[slot]} için öneriler</b><span class="mu"> · kalan ${remKcal} kcal${remP > 10 ? ` · protein açığı ${remP} g` : ""}</span>
+    ${list.length ? list.map(({ menu: m, mc, why }) => `<div class="item"><div>${esc(m.name)}<small>${mc.kcal} kcal · P ${mc.p} K ${mc.c} Y ${mc.f}${why.length ? " · " + why.join(" · ") : ""}</small></div><button class="sec" data-sug="${m.id}:${slot}">+ Ekle</button></div>`).join("") : `<div class="mu" style="margin-top:6px">Kalan bütçene ve tercihlerine uyan hazır menü bulunamadı. Menü sekmesinden bakabilir veya kendi yemeğini ekleyebilirsin.</div>`}
+    <div class="mu" style="margin-top:6px">Öneriler hazır menü listesinden, değerler yaklaşıktır.</div>${dl}</div>`;
+}
 // Günün değerlendirmesi: yalnızca o günün gerçek kayıtlarından; kayıt yoksa tahmin yürütmez
 function dayReviewCard(d, t, g, budget, isToday) {
   if (!isLogged(d)) return `<div class="card rv"><b>📋 Günün değerlendirmesi</b><div class="mu" style="margin-top:6px">Henüz yemek kaydı yok. Değerlendirme, girdiğin kayıtlara göre oluşur.</div></div>`;
@@ -920,6 +946,7 @@ function cleanImport(raw) {
   out.snacks = typeof data.snacks === "boolean" ? data.snacks : true;
   out.stepCredit = [0, 50, 100].includes(+data.stepCredit) ? +data.stepCredit : 50;
   out.supps = Array.isArray(data.supps) ? data.supps.filter(x => x && x.name && /^\d{2}:\d{2}$/.test(String(x.time))).map(x => ({ id: String(x.id || "s" + Math.random().toString(36).slice(2)).slice(0, 40), name: String(x.name).slice(0, 60), time: String(x.time) })) : [];
+  out.dislikes = Array.isArray(data.dislikes) ? data.dislikes.filter(x => typeof x === "string").map(x => x.slice(0, 40).toLocaleLowerCase("tr")).slice(0, 30) : [];
   out.fridge = Array.isArray(data.fridge) ? data.fridge.filter(x => ALL_ING.includes(x)) : [];
   if (Array.isArray(data.week) && data.week.length === 7) {
     out.week = data.week.map(d => Object.fromEntries(SLOTS.map(sl => { const id = d && d[sl]; return [sl, MENUS.some(m => m.id === id) ? id : null]; })));
@@ -944,7 +971,8 @@ function applyImport(inc, mode) {
     const myProgram = S.myProgram || inc.myProgram || null;
     const lifts = { ...(inc.lifts || {}) };
     for (const [k, v] of Object.entries(S.lifts || {})) { const m = new Map((lifts[k] || []).map(x => [x.d, x])); v.forEach(x => m.set(x.d, x)); lifts[k] = [...m.values()].sort((a, b) => a.d.localeCompare(b.d)).slice(-20); }
-    S = { ...base, lifts, myProgram, days, supps, favorites: favorites.slice(0, 40), customFoods: customFoods.slice(0, 100), lastBackup: S.lastBackup };
+    const dislikes = [...new Set([...(S.dislikes || []), ...(inc.dislikes || [])])].slice(0, 30);
+    S = { ...base, lifts, dislikes, myProgram, days, supps, favorites: favorites.slice(0, 40), customFoods: customFoods.slice(0, 100), lastBackup: S.lastBackup };
   }
   pruneEmpty(); save(); viewDate = todayStr();
 }

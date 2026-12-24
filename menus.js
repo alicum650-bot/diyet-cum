@@ -299,3 +299,27 @@ Object.assign(RAW, {
   "tam buğday makarna (pişmiş)": [0.45, "tam buğday makarna (kuru)"], "karabuğday (pişmiş)": [0.4, "karabuğday (kuru)"],
   "barbunya (haşlanmış)": [0.4, "barbunya (kuru)"]
 });
+
+// ---------- Akıllı öneri: kalan kalori ve protein açığına göre ----------
+const SLOT_SHARE = { kahvalti: 0.3, ogle: 0.5, aksam: 1, ara: 0.2 };
+export function suggestMenus({ slot, remKcal, remP = 0, diet = "all", dislikes = [], fridge = [], max = 3 }) {
+  const dl = dislikes.map(x => String(x).toLocaleLowerCase("tr").trim()).filter(Boolean);
+  const own = new Set(fridge);
+  const target = Math.max(remKcal, 0) * (SLOT_SHARE[slot] ?? 1);
+  const rows = MENUS.filter(m => m.meal === slot && dietOk(m, diet)
+    && !dl.some(d => m.name.toLocaleLowerCase("tr").includes(d) || m.ing.some(i => i.n.toLocaleLowerCase("tr").includes(d))))
+    .map(m => ({ menu: m, mc: macros(m) }))
+    .filter(r => r.mc.kcal <= remKcal + 30)
+    .map(r => {
+      const need = r.menu.ing.filter(i => !STAPLES.includes(i.n)), have = need.filter(i => own.has(i.n));
+      const ratio = need.length ? have.length / need.length : 0;
+      const pShare = remP > 0 ? Math.min(r.mc.p / remP, 1) : 0;
+      const score = -Math.abs(r.mc.kcal - target) / 100 + pShare * 2 + (own.size ? ratio * 1.5 : 0);
+      const why = [];
+      if (remP > 10) why.push(`protein açığının %${Math.round(pShare * 100)}'ini kapatır`);
+      if (own.size && ratio >= 0.5) why.push(`buzdolabındaki malzemelerle %${Math.round(ratio * 100)} uyumlu`);
+      return { ...r, score, why };
+    })
+    .sort((a, b) => b.score - a.score || a.menu.name.localeCompare(b.menu.name, "tr"));
+  return rows.slice(0, max);
+}

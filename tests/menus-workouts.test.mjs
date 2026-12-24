@@ -41,3 +41,16 @@ test("reviseDay: kalan kaloriye göre kalan öğünlere menü önerir", () => {
   const r = reviseDay({ remaining: 900, slots: ["aksam", "ara"], diet: "all" });
   assert.ok(r && typeof r === "object");
 });
+
+import { suggestMenus } from "../menus.js";
+test("öneri: kalan kaloriyi aşmaz, sevmediğini ve diyeti dışlar", () => {
+  const all = suggestMenus({ slot: "aksam", remKcal: 600, remP: 40, max: 50 });
+  assert.ok(all.length > 0);
+  assert.ok(all.every(r => r.mc.kcal <= 630));
+  const veg = suggestMenus({ slot: "aksam", remKcal: 900, diet: "vejetaryen", max: 50 });
+  assert.ok(veg.every(r => r.menu.tags.includes("vejetaryen") || r.menu.tags.includes("vegan")));
+  const ing = all[0].menu.ing[0].n;
+  const none = suggestMenus({ slot: "aksam", remKcal: 600, dislikes: [ing], max: 50 });
+  assert.ok(none.every(r => !r.menu.ing.some(i => i.n.toLowerCase().includes(ing.toLowerCase()))));
+  assert.equal(suggestMenus({ slot: "aksam", remKcal: 20 }).length, 0);
+});

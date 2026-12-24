@@ -153,8 +153,15 @@ export function scheduleCloudUpload(state) {
     finally { uploadInFlight = false; if (uploadQueued && !hasConflict()) scheduleCloudUpload(uploadQueued); }
   }, 1800);
 }
+// Kullanıcı bir alana yazı yazıyorsa (ör. öğün girişi) sayfayı yenileme; bir sonraki kontrolde tekrar denenir.
+function userIsTyping() {
+  const el = document.activeElement;
+  if (!el) return false;
+  const textual = el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !["button", "checkbox", "radio", "submit", "range"].includes(el.type));
+  return textual && String(el.value || "").length > 0;
+}
 async function pullIfSafe() {
-  if (pollInFlight || !readSession()?.access_token || hasConflict()) return;
+  if (pollInFlight || !readSession()?.access_token || hasConflict() || userIsTyping()) return;
   pollInFlight = true;
   try {
     const s = await validSession(); if (!s) return;

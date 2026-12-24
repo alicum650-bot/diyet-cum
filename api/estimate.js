@@ -51,8 +51,30 @@ function cleanItems(value) {
   return out.length ? out : null;
 }
 
+// Kötüye kullanım koruması: yalnızca kendi sitenden gelen istekler (Origin/Referer) ve IP başına sınırlı sayıda istek.
+// ALLOWED_ORIGINS (isteğe bağlı): virgülle ayrılmış ek alan adları, ör. "diyet.example.com". Hız sınırı sıcak sunucu örneği başına geçerlidir.
+const hits = new Map();
+const RATE_MAX = 30, RATE_WINDOW = 10 * 60 * 1000;
+const hostOf = v => { try { return new URL(String(v)).host.toLowerCase(); } catch { return ""; } };
+export function guard(req) {
+  const allowed = new Set([String(req.headers.host || "").toLowerCase(), ...String(process.env.ALLOWED_ORIGINS || "").split(",").map(s => s.trim().toLowerCase().replace(/^https?:\/\//, "")).filter(Boolean)]);
+  const src = hostOf(req.headers.origin) || hostOf(req.headers.referer);
+  if (!src || !allowed.has(src)) return { status: 403, error: "Bu istek kaynağına izin verilmiyor" };
+  const site = req.headers["sec-fetch-site"];
+  if (site && !["same-origin", "same-site"].includes(site)) return { status: 403, error: "Bu istek kaynağına izin verilmiyor" };
+  const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "?").split(",")[0].trim();
+  const now = Date.now();
+  const list = (hits.get(ip) || []).filter(t => now - t < RATE_WINDOW);
+  if (list.length >= RATE_MAX) return { status: 429, error: "Çok fazla istek; birkaç dakika sonra tekrar dene" };
+  list.push(now); hits.set(ip, list);
+  if (hits.size > 500) for (const [k, v] of hits) if (!v.some(t => now - t < RATE_WINDOW)) hits.delete(k);
+  return null;
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST gerekli" });
+  const blocked = guard(req);
+  if (blocked) return res.status(blocked.status).json({ error: blocked.error });
   const key = process.env.GEMINI_API_KEY;
   if (!key) return res.status(500).json({ error: "GEMINI_API_KEY tanımlı değil" });
 

@@ -579,7 +579,13 @@ function renderWorkout() {
     else { d.workout = true; d.workoutPlan = name; toast("Antrenman kaydedildi 💪"); }
     save(); renderWorkout();
   });
-  document.querySelectorAll("[data-eq]").forEach(b => b.onclick = () => { const id = b.dataset.eq; S.equipment = S.equipment.includes(id) ? S.equipment.filter(x => x !== id) : [...S.equipment, id]; save(); renderWorkout(); });
+  document.querySelectorAll("[data-eq]").forEach(b => b.onclick = () => {
+    const id = b.dataset.eq, has = S.equipment.includes(id);
+    // "Ekipmansız" diğer seçeneklerle birlikte seçilemez
+    if (id === "none") S.equipment = has ? [] : ["none"];
+    else S.equipment = has ? S.equipment.filter(x => x !== id) : [...S.equipment.filter(x => x !== "none"), id];
+    save(); renderWorkout();
+  });
   $("#wd").onchange = e => { w.days = +e.target.value; save(); renderWorkout(); };
   $("#wl").onchange = e => { w.level = e.target.value; save(); renderWorkout(); };
   $("#wo").onchange = e => { w.walkOutside = e.target.checked; save(); renderWorkout(); };
@@ -898,3 +904,16 @@ function renderProfile() {
 
 render();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+// Arka planda senkronizasyon çakışması çıkarsa hangi sekmede olursan ol uyar
+function syncBanner() {
+  const on = !!localStorage.getItem("diyetim-sync-conflict-v1"); let el = document.getElementById("sync-banner");
+  if (!on) { if (el) el.remove(); return; }
+  if (el) return;
+  el = document.createElement("button"); el.id = "sync-banner"; el.type = "button";
+  el.textContent = "⚠️ Bulut ile bu cihazdaki veri farklı. Çözmek için dokun";
+  el.onclick = () => document.querySelector('[data-tab="profile"]')?.click();
+  document.body.appendChild(el);
+}
+window.addEventListener("diyetim:sync-conflict", syncBanner);
+setInterval(syncBanner, 3000); syncBanner();

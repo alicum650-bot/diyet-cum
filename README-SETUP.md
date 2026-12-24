@@ -42,6 +42,8 @@ Bu paketteki dosyaları mevcut depo kök dizinine kopyala ve aynı isimli dosyal
 - Supabase RLS, oturum açmış kullanıcının yalnızca kendi satırına erişmesini sınırlar.
 - Tarayıcıdaki oturum belirteçleri localStorage'da tutulur. Ortak veya güvenilmeyen cihazlarda oturumu kapat.
 - Buluttan geri yükleme mevcut cihaz verilerinin üzerine yazar. İşlem öncesi JSON yedeği indirmen önerilir.
-- Otomatik aktarım tek yönlüdür (cihazdan buluta). Diğer cihazdan indirme bilinçli ve manuel yapılır; böylece sessizce üzerine yazma riski azaltılır.
+- Senkronizasyon iki yönlüdür ve güvenli koşullarla sınırlıdır: bu cihazda bulut kaydından sonra değişiklik yoksa, uygulama açıkken yaklaşık 20 saniyede bir (ve sekmeye dönünce) buluttaki yeni veriyi otomatik indirir. Kullanıcı bir alana yazı yazıyorsa indirme ertelenir.
+- Hem bu cihazda hem bulutta değişiklik varsa otomatik üzerine yazılmaz; ekranda uyarı çıkar ve Profil → Bulut bölümünden "Buluttaki sürümü kullan" veya "Bu cihazdakini koru" seçilir.
+- `/api/estimate` yalnızca kendi sitenden gelen isteği kabul eder ve IP başına 10 dakikada 30 istekle sınırlıdır. Ek alan adı gerekirse Vercel'de `ALLOWED_ORIGINS` ortam değişkenine virgülle yaz.
 - E-posta doğrulama ve şifre sıfırlama akışları Supabase panelindeki Auth ayarlarına bağlıdır. Bu sürümde şifre sıfırlama ekranı eklenmedi.
 - Yayına almadan önce iki ayrı tarayıcı/cihazda hesap, RLS, yükleme, geri yükleme ve çevrimdışı kullanım testleri yapılmalıdır.

@@ -516,19 +516,46 @@ function openAdd(mealId) {
 function dailyCard() {
   const g = S.plan, d = day(), t = dayTotals(d);
   const base = d.target || g.kcal, wt = weightOn(viewDate);
-  const c = document.createElement("canvas"); c.width = 1080; c.height = 1350;
-  const x = c.getContext("2d");
-  const gr = x.createLinearGradient(0, 0, 1080, 1350); gr.addColorStop(0, "#2d4f41"); gr.addColorStop(1, "#4e7c69"); x.fillStyle = gr; x.fillRect(0, 0, 1080, 1350);
-  x.fillStyle = "#f3f1e8"; x.font = "bold 64px system-ui"; x.fillText("Günlük Kart", 70, 120);
-  x.font = "36px system-ui"; x.fillText(parseKey(viewDate).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" }), 70, 175);
-  x.font = "bold 150px system-ui"; x.fillText(String(base), 70, 380);
-  x.font = "40px system-ui"; x.fillText("kcal günlük hedef", 70, 440);
-  const rows = [["Protein", g.protein + " g"], ["Karbonhidrat", g.carb + " g"], ["Yağ", g.fat + " g"], ["Su", g.water + " L"]];
-  rows.forEach(([k, v], i) => { x.font = "42px system-ui"; x.fillText(k, 70, 560 + i * 90); x.font = "bold 46px system-ui"; x.textAlign = "right"; x.fillText(v, 1010, 560 + i * 90); x.textAlign = "left"; });
-  x.font = "38px system-ui"; const bn = Math.round(stepKcal(d.steps || 0, wt) * S.stepCredit / 100);
-  x.fillText(`Yenen: ${Math.round(t.kcal)} · Kalan: ${base + bn - Math.round(t.kcal)} kcal`, 70, 1000);
-  x.font = "34px system-ui"; x.fillText(`Adım: ${d.steps || 0} (+${bn} kcal bütçe)`, 70, 1130);
-  x.font = "34px system-ui"; x.fillText(`Kilo: ${wt} kg · Hedef: ${{ lose: "Kilo ver", keep: "Koru", gain: "Kilo al" }[S.profile.goal]}`, 70, 1070);
+  const bn = Math.round(stepKcal(d.steps || 0, wt) * S.stepCredit / 100), budget = base + bn, left = Math.round(budget - t.kcal);
+  const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d"), CREAM = "#f3f1e8", FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif";
+  const txt = (s, px, y, { w = "", al = "center", col = CREAM, xx = W / 2, a = 1 } = {}) => { x.save(); x.globalAlpha = a; x.fillStyle = col; x.textAlign = al; x.font = `${w} ${px}px ${FONT}`.trim(); x.fillText(s, xx, y); x.restore(); };
+  const ring = (cx, cy, r, lw, pct, col) => {
+    x.save(); x.lineWidth = lw; x.lineCap = "round";
+    x.strokeStyle = "rgba(243,241,232,.16)"; x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.stroke();
+    const p = Math.min(Math.max(pct, 0), 100) / 100;
+    if (p > 0) { x.strokeStyle = col; x.beginPath(); x.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); x.stroke(); }
+    x.restore();
+  };
+  const panel = (px, py, pw, ph, rad, al) => { x.save(); x.fillStyle = `rgba(243,241,232,${al})`; x.beginPath(); if (x.roundRect) x.roundRect(px, py, pw, ph, rad); else x.rect(px, py, pw, ph); x.fill(); x.restore(); };
+  // arka plan
+  const gr = x.createLinearGradient(0, 0, W, H); gr.addColorStop(0, "#2d4f41"); gr.addColorStop(1, "#4e7c69"); x.fillStyle = gr; x.fillRect(0, 0, W, H);
+  x.save(); x.fillStyle = "rgba(243,241,232,.05)"; x.beginPath(); x.arc(980, 120, 260, 0, Math.PI * 2); x.fill(); x.beginPath(); x.arc(60, 1240, 300, 0, Math.PI * 2); x.fill(); x.restore();
+  // başlık
+  txt("Günlük Kart", 60, 112, { w: "bold", al: "left", xx: 70 });
+  txt(parseKey(viewDate).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" }), 34, 164, { al: "left", xx: 70, a: .8 });
+  // ana kalori halkası
+  const cx = W / 2, cy = 470, over = left < 0;
+  ring(cx, cy, 190, 42, t.kcal / budget * 100, over ? "#e9a58d" : CREAM);
+  txt(String(Math.abs(left)), 120, cy + 30, { w: "bold" });
+  txt(over ? "kcal aştın" : "kcal kaldı", 38, cy + 82, { a: .85 });
+  txt(`Yenen ${Math.round(t.kcal)}  ·  Bütçe ${budget}${bn ? ` (${base} + ${bn} adım)` : ""}`, 34, 735, { a: .9 });
+  // makro halkaları
+  [["Protein", t.p, g.protein, "#cfe3d6", 210], ["Karbonhidrat", t.c, g.carb, "#e8c98f", 540], ["Yağ", t.f, g.fat, "#e9a58d", 870]].forEach(([lbl, v, goal, col, mx]) => {
+    const pc = goal ? Math.round(v / goal * 100) : 0;
+    ring(mx, 905, 88, 22, pc, col);
+    txt(pc + "%", 44, 920, { w: "bold", xx: mx });
+    txt(lbl, 34, 1040, { xx: mx, a: .85 });
+    txt(`${Math.round(v)} / ${goal} g`, 34, 1084, { w: "bold", xx: mx });
+  });
+  // alt bilgi paneli
+  panel(70, 1130, 940, 150, 36, .12);
+  const water = (d.water * 0.25), fmt = n => String(+n.toFixed(1)).replace(".", ",");
+  [["Su", `${fmt(water)} / ${String(g.water).replace(".", ",")} L`], ["Adım", (d.steps || 0).toLocaleString("tr-TR")], ["Spor", d.workout ? "Yapıldı" : "—"], ["Kilo", `${fmt(wt)} kg`]].forEach(([l, v], i) => {
+    const mx = 70 + 940 / 8 + i * 235;
+    txt(l, 28, 1185, { xx: mx, a: .7 }); txt(v, 38, 1245, { w: "bold", xx: mx });
+  });
+  txt(`Hedef: ${{ lose: "Kilo ver", keep: "Koru", gain: "Kilo al" }[S.profile.goal]}  ·  Diyetim`, 28, 1322, { a: .6 });
   const a = document.createElement("a"); a.download = `gunluk-kart-${viewDate}.png`; a.href = c.toDataURL("image/png"); a.click();
 }
 

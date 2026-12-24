@@ -31,12 +31,12 @@ async function validSession() {
   let s = readSession();
   if (!s?.access_token) return null;
   if (s.expires_at && Date.now() < s.expires_at - 60000) return s;
-  if (!s.refresh_token) { writeSession(null); return null; }
+  if (!s.refresh_token) { writeSession(null); clearConflict(); return null; }
   try {
     const fresh = await request("/auth/v1/token?grant_type=refresh_token", { method: "POST", body: JSON.stringify({ refresh_token: s.refresh_token }) });
     s = { ...fresh, expires_at: Date.now() + (fresh.expires_in || 3600) * 1000 };
     writeSession(s); return s;
-  } catch { writeSession(null); return null; }
+  } catch { writeSession(null); clearConflict(); return null; }
 }
 async function readCloudRow(session) {
   const rows = await request(`/rest/v1/${TABLE}?select=payload,updated_at&user_id=eq.${encodeURIComponent(session.user.id)}&limit=1`, { token: session.access_token });
@@ -80,11 +80,19 @@ async function establishBaselineAfterLogin(session) {
 export async function cloudStatus() {
   if (!configured()) return { configured: false, user: null, conflict: false };
   const s = await validSession();
+  // Oturum yokken takılı kalmış çakışma kaydı temizlenir; bir sonraki girişte yeniden denetlenir (iki veri de yerinde durur)
+  if (!s && hasConflict()) clearConflict();
   return { configured: true, user: s?.user || null, conflict: hasConflict() };
 }
 export async function cloudSignIn(email, password) {
   if (!email || !password) throw new Error("E-posta ve şifre gerekli.");
-  const r = await request("/auth/v1/token?grant_type=password", { method: "POST", body: JSON.stringify({ email, password }) });
+  let r;
+  try { r = await request("/auth/v1/token?grant_type=password", { method: "POST", body: JSON.stringify({ email, password }) }); }
+  catch (e) {
+    if (/invalid login credentials/i.test(e.message)) throw new Error("E-posta veya şifre hatalı. Hesabın yoksa “Hesap oluştur”a bas; şifreni unuttuysan “Şifremi unuttum”a bas.");
+    if (/email not confirmed/i.test(e.message)) throw new Error("E-posta henüz doğrulanmamış. Gelen kutundaki doğrulama bağlantısına tıkla.");
+    throw e;
+  }
   const session = { ...r, expires_at: Date.now() + (r.expires_in || 3600) * 1000 };
   writeSession(session);
   await establishBaselineAfterLogin(session);
@@ -100,6 +108,20 @@ export async function cloudSignUp(email, password) {
     writeSession(session); await establishBaselineAfterLogin(session); startAutoSync();
   }
   return { user: r.user, confirmation: !r.access_token };
+}
+// Şifre sıfırlama: e-postaya bağlantı gider; bağlantı uygulamayı #type=recovery ile açar
+export async function cloudResetPassword(email) {
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Önce e-posta alanına geçerli bir adres yaz.");
+  await request(`/auth/v1/recover?redirect_to=${encodeURIComponent(location.origin + location.pathname)}`, { method: "POST", body: JSON.stringify({ email }) });
+}
+export function cloudRecoveryToken() {
+  const h = new URLSearchParams(location.hash.replace(/^#/, ""));
+  return h.get("type") === "recovery" && h.get("access_token") ? h.get("access_token") : null;
+}
+export async function cloudSetNewPassword(token, password) {
+  if (!password || password.length < 8) throw new Error("Şifre en az 8 karakter olmalı.");
+  await request("/auth/v1/user", { method: "PUT", token, body: JSON.stringify({ password }) });
+  history.replaceState(null, "", location.pathname + location.search);
 }
 export async function cloudSignOut() {
   const s = await validSession();

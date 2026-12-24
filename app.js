@@ -3,7 +3,7 @@ import { EQUIPMENT, buildPlan } from "./workouts.js";
 import { EXINFO, GYMINFO } from "./exinfo.js";
 import { DEFAULT_PROGRAM, EXIMG } from "./myprogram.js";
 import { MENUS, macros, amountText, DAYS, SLOTS, dietOk, autoWeek, dayKcal, shoppingList, menuKcal, ALL_ING, CAT_ORDER, catOf, plainName, fridgeMatches, reviseDay } from "./menus.js";
-import { cloudStatus, cloudSignIn, cloudSignUp, cloudSignOut, cloudUpload, cloudDownload, cloudKeepLocal, scheduleCloudUpload } from "./sync.js";
+import { cloudStatus, cloudSignIn, cloudSignUp, cloudSignOut, cloudUpload, cloudDownload, cloudKeepLocal, scheduleCloudUpload, cloudResetPassword, cloudRecoveryToken, cloudSetNewPassword } from "./sync.js";
 
 const $ = s => document.querySelector(s);
 
@@ -246,6 +246,7 @@ function renderToday() {
     ${cmp}
     <div class="macro-rings">${[[t.p, g.protein, "Protein", "var(--hero-ink)"], [t.c, g.carb, "Karbonhidrat", "var(--hero-accent)"], [t.f, g.fat, "Yağ", "#e9a58d"]].map(([v, goal, lbl, col]) => `<div><div class="ring">${ringSvg(66, 7, goal ? v / goal * 100 : 0, col, "var(--hero-track)")}<div class="rc"><b>${goal ? Math.round(v / goal * 100) : 0}%</b></div></div><div class="lbl">${lbl}</div><div class="val">${Math.round(v)} / ${goal} g</div><div class="rem ${goal && v > goal ? "over" : ""}">${goal ? (v > goal ? Math.round(v - goal) + " g fazla" : Math.round(goal - v) + " g kaldı") : ""}</div></div>`).join("")}</div>
   </div>
+  ${dayReviewCard(d, t, g, budget, isToday)}
   ${MEALS.map(([id, name]) => {
     const items = d.meals[id], mt = sum(items);
     return `<div class="card meal${items.length ? "" : " empty"}"><h3><span><i class="meal-ico" style="font-style:normal">${MEAL_ICON[id]}</i><span class="mt"><b>${name}</b>${items.length ? `<small>${items.length} kalem · P ${Math.round(mt.p)} · K ${Math.round(mt.c)} · Y ${Math.round(mt.f)}</small>` : `<small>${(d.skipped || {})[id] ? "Atlandı" : "Henüz eklenmedi"}</small>`}</span></span>${items.length ? `<span class="kpill">${Math.round(mt.kcal)} kcal</span>` : ""}</h3>
@@ -684,6 +685,51 @@ function renderWorkout() {
 
 // ---------- İlerleme: kilo grafiği + haftalık özet ----------
 // Son 7 gün protein tutarlılığı + son haftaların kilo eğilimi (pasif bilgi kartı; öneri verirken alt sınırın altına inmez)
+// Günün değerlendirmesi: yalnızca o günün gerçek kayıtlarından; kayıt yoksa tahmin yürütmez
+function dayReviewCard(d, t, g, budget, isToday) {
+  if (!isLogged(d)) return `<div class="card rv"><b>📋 Günün değerlendirmesi</b><div class="mu" style="margin-top:6px">Henüz yemek kaydı yok. Değerlendirme, girdiğin kayıtlara göre oluşur.</div></div>`;
+  const pp = Math.round(t.p / g.protein * 100), kp = Math.round(t.kcal / budget * 100), left = Math.round(budget - t.kcal);
+  const logged = MEALS.filter(([id]) => d.meals[id].length), L = [];
+  L.push(`Kalori bütçenin %${kp}'i${left >= 0 ? ` · ${left} kcal kaldı` : ` · ${-left} kcal aştın`}.`);
+  L.push(`Protein hedefinin %${pp}'ini tamamladın (${Math.round(t.p)} / ${g.protein} g).`);
+  const wl = d.water * 0.25;
+  L.push(d.water > 0 ? `Su: ${wl.toFixed(1).replace(".", ",")} / ${String(g.water).replace(".", ",")} L (%${Math.round(wl / g.water * 100)}).` : "Su kaydı girilmemiş.");
+  if (logged.length >= 2 && t.kcal > 0) L.push("Öğün dağılımı: " + logged.map(([id, n]) => `${n} %${Math.round(sum(d.meals[id]).kcal / t.kcal * 100)}`).join(" · ") + ".");
+  let tip = "";
+  const eveningOpen = !d.meals.aksam.length && !(d.skipped || {}).aksam;
+  if (pp < 80) tip = isToday && eveningOpen ? "Akşam öğününde protein ağırlıklı bir tercih yapabilirsin." : isToday ? "Protein hedefinin altındasın; kalan öğün veya ara öğünde protein ekleyebilirsin." : "Protein hedefinin altında kaldın.";
+  else if (left < 0 && kp > 110) tip = "Kalori bütçen aşıldı; bunun tek bir günlük sapma olduğunu unutma, haftalık ortalama daha önemli.";
+  const partial = isToday && eveningOpen ? `<div class="mu" style="margin-top:6px">Gün henüz bitmedi; bu değerlendirme şu ana kadarki kayıtlara göre.</div>` : "";
+  return `<div class="card rv"><b>📋 Günün değerlendirmesi</b><ul>${L.map(x => `<li>${x}</li>`).join("")}</ul>${tip ? `<div class="note" style="margin-top:8px">${tip}</div>` : ""}${partial}</div>`;
+}
+// Son 7 gün raporu: yalnızca kayıtlı günler; kayıt olmayan gün sıfır tüketim sayılmaz
+function weeklyReport() {
+  const g = S.plan; if (!g) return "";
+  const cur = windowRows(7, 0), prv = windowRows(7, 7), c = stats(cur), p = stats(prv);
+  const head = `<b>🗒 Haftalık rapor</b><span class="mu"> · son 7 gün</span>`;
+  if (c.logged < 3) return `<div class="card rv">${head}<div class="mu" style="margin-top:6px">Rapor için son 7 günde en az 3 gün yemek kaydı gerekir (şu an ${c.logged}). Kaydı olmayan günler sıfır tüketim sayılmaz.</div></div>`;
+  const rows = cur.filter(r => isLogged(r.d)).map(r => { const t = dayTotals(r.d), tg = tgOf(r.d); return { k: r.k, kc: t.kcal, tg, pr: t.p / g.protein }; });
+  const open = k => k === todayStr() && !(S.days[k].meals.aksam || []).length; // bitmemiş bugün sapma sayılmaz
+  const off = rows.filter(r => !open(r.k) && (r.kc > r.tg * 1.1 || r.kc < r.tg * 0.7 || r.pr < 0.7));
+  const good = rows.filter(r => !open(r.k) && r.kc <= r.tg * 1.1 && r.kc >= r.tg * 0.7 && r.pr >= 0.9);
+  const why = r => [r.kc > r.tg * 1.1 ? "kalori yüksek" : r.kc < r.tg * 0.7 ? "kalori çok düşük" : "", r.pr < 0.7 ? "protein düşük" : ""].filter(Boolean).join(", ");
+  const okP = rows.filter(r => r.pr >= 0.9).length, wk = cur.filter(r => r.d && r.d.workout).length;
+  const cmpOk = p.logged >= 3;
+  const dl = (a, b, u, dec = 0) => cmpOk && a != null && b != null ? ` <small class="mu">(geçen hafta ${dec ? b.toFixed(dec) : Math.round(b)}${u})</small>` : "";
+  const R = (l, v, extra = "") => `<div class="item"><div>${l}</div><b>${v}${extra}</b></div>`;
+  const lines = [];
+  lines.push(`Protein: kayıt tuttuğun ${rows.length} günün ${okP} tanesinde hedefin %90'ına ulaştın.`);
+  if (cmpOk) { const dp = Math.round(c.p - p.p), dk = Math.round(c.kcal - p.kcal); lines.push(`Geçen haftaya göre ortalama protein ${dp >= 0 ? "+" : ""}${dp} g, ortalama kalori ${dk >= 0 ? "+" : ""}${dk} kcal. (Karşılaştırma yalnızca kayıtlı günlere dayanır.)`); }
+  if (off.length) lines.push("Hedeften uzaklaşılan günler: " + off.map(r => `${dayLabel(r.k)} (${why(r)})`).join(", ") + ".");
+  if (good.length) lines.push("En düzenli günler: " + good.map(r => dayLabel(r.k)).join(", ") + ".");
+  const missed = 7 - c.logged; if (missed) lines.push(`${missed} gün yemek kaydı yok; bu günler hesaba katılmadı.`);
+  return `<div class="card rv">${head}
+    ${R("Ort. kalori", Math.round(c.kcal) + " kcal", dl(c.kcal, p.kcal, " kcal"))}${R("Ort. protein", Math.round(c.p) + " g", dl(c.p, p.p, " g"))}
+    ${R("Ort. su", c.water == null ? "—" : c.water.toFixed(1).replace(".", ",") + " L")}${R("Ort. adım", c.steps == null ? "—" : Math.round(c.steps).toLocaleString("tr-TR"))}
+    ${R("Antrenman", wk + " gün")}${R("Kilo değişimi", c.wChange === null ? "yeterli tartı yok" : (c.wChange > 0 ? "+" : "") + String(c.wChange).replace(".", ",") + " kg")}${R("Kalori hedefinde gün", c.within + "/" + c.logged)}
+    <ul style="margin-top:10px">${lines.map(x => `<li>${x}</li>`).join("")}</ul>
+    <div class="mu" style="margin-top:6px">Tek haftalık değişimlere aşırı anlam yükleme; uzun dönem eğilim daha önemlidir.</div></div>`;
+}
 function insightCard() {
   const g = S.plan; if (!g) return "";
   const r7 = windowRows(7, 0).filter(r => isLogged(r.d));
@@ -823,6 +869,7 @@ function renderProgress() {
     return `<div class="card"><div class="row sp"><b>💪 Spor</b><span class="mu">Bu hafta ${cw.n} / ${tg} gün${cw.n >= tg ? " ✅" : ""}</span></div>
     <div class="row" style="align-items:flex-end;gap:8px;margin-top:10px;height:80px">${ws.map((w, i) => `<div style="flex:1;text-align:center"><div style="height:50px;display:flex;align-items:flex-end;background:var(--surface-2);border-radius:6px"><div style="width:100%;height:${Math.round(w.n / mx * 50)}px;min-height:${w.n ? 4 : 0}px;background:${w.n >= tg ? "var(--g)" : "var(--sage)"};border-radius:6px"></div></div><small class="mu">${w.n}</small><br><small class="mu">${i === ws.length - 1 ? "bu hf." : shortDate(w.start)}</small></div>`).join("")}</div>
     <div class="mu" style="margin-top:6px">Son 4 hafta · hedef: haftada ${tg} gün (Spor sekmesindeki ayardan). Bugün sekmesinde "spor yaptım" diye işaretlersin.</div></div>`; })()}
+  ${weeklyReport()}
   ${insightCard()}
   <div class="card"><b>⚖️ Kilo</b>${wBlock}</div>
   ${list.length ? `<div class="card"><b>🗓 Günler</b><div class="mu">Bir güne dokunarak o günü aç, görüntüle veya düzenle.</div>
@@ -965,7 +1012,7 @@ function renderProfile() {
   ${S.customFoods.length ? `<div class="card"><b>💾 Kendi besinlerim</b><div class="mu" style="margin:4px 0 6px">Yazınca önce bunlar bulunur. Değerler 1 porsiyon içindir.</div>${S.customFoods.map((f, i) => `<div class="item"><div>${esc(f.a[0])}<small>${f.k[0]} kcal · P${f.k[1]} K${f.k[2]} Y${f.k[3]}</small></div><button class="del" data-cfdel="${i}">✕</button></div>`).join("")}</div>` : ""}
   <div class="card cloud-card"><div class="section-kicker">CİHAZLAR ARASI KORUMA</div><div class="row sp"><b>Bulut senkronizasyonu</b><span id="cloud-badge" class="status-pill">Kontrol ediliyor</span></div>
     <details><summary class="mu">Nasıl çalışır?</summary><p class="mu">Giriş yaptıktan sonra değişiklikler otomatik eşitlenir. Diğer cihazdaki yeni kayıtlar uygulama açıkken yaklaşık 20 saniyede bir kontrol edilir. Çakışma algılanırsa veri kaybını önlemek için aktarım durur.</p></details>
-    <div id="cloud-auth-fields"><label>E-posta</label><input id="cloud-email" type="email" autocomplete="username" placeholder="E-posta adresin"><label>Şifre</label><input id="cloud-password" type="password" autocomplete="current-password" placeholder="En az 8 karakter"><div class="row cloud-actions"><button id="cloud-login">Giriş yap</button><button class="sec" id="cloud-register">Hesap oluştur</button></div></div>
+    <div id="cloud-auth-fields"><label>E-posta</label><input id="cloud-email" type="email" autocomplete="username" placeholder="E-posta adresin"><label>Şifre</label><input id="cloud-password" type="password" autocomplete="current-password" placeholder="En az 8 karakter"><div class="row cloud-actions"><button id="cloud-login">Giriş yap</button><button class="sec" id="cloud-register">Hesap oluştur</button></div><button class="text-button" id="cloud-forgot" type="button">Şifremi unuttum</button></div>
     <div id="cloud-connected" hidden><div class="cloud-user" id="cloud-user"></div>
 <div id="cloud-conflict" class="note" hidden style="margin:10px 0">
   <b>Senkronizasyon çakışması</b>
@@ -988,6 +1035,7 @@ function renderProfile() {
   document.querySelectorAll("[data-cfdel]").forEach(el => el.onclick = () => { S.customFoods.splice(+el.dataset.cfdel, 1); save(); renderProfile(); });
   refreshCloudPanel();
   $("#cloud-login").onclick = async () => { try { await cloudSignIn($("#cloud-email").value.trim(), $("#cloud-password").value); toast("Bulut hesabına giriş yapıldı"); refreshCloudPanel(); } catch (e) { toast(e.message || "Giriş yapılamadı"); } };
+  $("#cloud-forgot").onclick = async () => { try { await cloudResetPassword($("#cloud-email").value.trim()); toast("Şifre sıfırlama bağlantısı e-postana gönderildi"); } catch (e) { toast(e.message || "Gönderilemedi"); } };
   $("#cloud-register").onclick = async () => { try { const r = await cloudSignUp($("#cloud-email").value.trim(), $("#cloud-password").value); toast(r.confirmation ? "E-posta doğrulaması gerekli; gelen kutunu kontrol et" : "Hesap oluşturuldu"); refreshCloudPanel(); } catch (e) { toast(e.message || "Hesap oluşturulamadı"); } };
   $("#cloud-logout").onclick = async () => { await cloudSignOut(); toast("Bulut oturumu kapatıldı"); refreshCloudPanel(); };
   const useRemoteCloud = async () => {
@@ -1028,11 +1076,24 @@ function renderProfile() {
 }
 
 render();
+// Şifre sıfırlama e-postasındaki bağlantıyla gelindiyse yeni şifre sor
+(() => {
+  const tok = cloudRecoveryToken(); if (!tok) return;
+  const dlg = document.createElement("dialog");
+  dlg.innerHTML = `<form method="dialog" style="display:grid;gap:10px;min-width:260px"><b>Yeni şifre belirle</b><input type="password" name="pw" autocomplete="new-password" placeholder="En az 8 karakter" required minlength="8"><div class="row"><button value="ok">Kaydet</button><button class="sec" value="cancel" formnovalidate>Vazgeç</button></div></form>`;
+  document.body.appendChild(dlg); dlg.showModal();
+  dlg.querySelector("form").onsubmit = async ev => {
+    if (ev.submitter && ev.submitter.value !== "ok") { history.replaceState(null, "", location.pathname); return; }
+    ev.preventDefault();
+    try { await cloudSetNewPassword(tok, dlg.querySelector("[name=pw]").value); dlg.close(); toast("Şifre değişti; şimdi giriş yapabilirsin"); }
+    catch (e) { toast(e.message || "Şifre değiştirilemedi"); }
+  };
+})();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 // Arka planda senkronizasyon çakışması çıkarsa hangi sekmede olursan ol uyar
 function syncBanner() {
-  const on = !!localStorage.getItem("diyetim-sync-conflict-v1"); let el = document.getElementById("sync-banner");
+  const on = !!localStorage.getItem("diyetim-sync-conflict-v1") && !!localStorage.getItem("diyetim-auth-v1"); let el = document.getElementById("sync-banner");
   if (!on) { if (el) el.remove(); return; }
   if (el) return;
   el = document.createElement("button"); el.id = "sync-banner"; el.type = "button";

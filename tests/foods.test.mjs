@@ -45,3 +45,12 @@ test("besin verisi bütünlüğü: pozitif değerler, benzersiz isimler, mantık
     if (k > 5 && !f.n.startsWith("kakao")) { /* kakao: karbonhidratın çoğu lif (USDA 228 kcal) */ const calc = 4 * p + 4 * c + 9 * y; assert.ok(Math.abs(calc - k) / k < 0.55, `kalori/makro tutarsız: ${f.n} (${k} vs ${calc.toFixed(0)})`); }
   }
 });
+
+test("tanımsız birim tam porsiyona düşmez", () => {
+  const { found, missing } = parseMeal("1 dilim avokado, 1 dilim muz, 1 dilim ekmek");
+  assert.equal(missing.length, 2); assert.equal(found.length, 1);
+});
+test("yağlı pilav sade pilavdan yüksek kalorili", () => {
+  const a = parseMeal("1 porsiyon pilav").found[0], b = parseMeal("1 porsiyon yağlı pilav").found[0];
+  assert.ok(b.kcal > a.kcal * 1.2);
+});

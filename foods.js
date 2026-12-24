@@ -10,7 +10,7 @@ export const FOODS = [
   { n: "beyaz peynir", a: ["peynir", "beyaz peynir"], k: [264, 14, 1.5, 22], unit: 30, unitName: "dilim" },
   { n: "zeytin", a: ["zeytin"], k: [145, 1, 4, 15], unit: 4, unitName: "adet" },
   { n: "bal", a: ["bal"], k: [304, 0.3, 82, 0], tbsp: 21, unit: 20, unitName: "yemek kaşığı" },
-  { n: "yulaf ezmesi", a: ["yulaf", "yulaf ezmesi"], k: [379, 13, 67, 7], tbsp: 5.5, unit: 40, unitName: "porsiyon" },
+  { n: "yulaf ezmesi", a: ["yulaf", "yulaf ezmesi"], k: [379, 13, 67, 7], tbsp: 8.5, unit: 40, unitName: "porsiyon" },
   { n: "muz", a: ["muz"], k: [89, 1.1, 23, 0.3], unit: 120, unitName: "adet" },
   { n: "elma", a: ["elma"], k: [52, 0.3, 14, 0.2], unit: 180, unitName: "adet" },
   { n: "portakal", a: ["portakal"], k: [47, 0.9, 12, 0.1], unit: 180, unitName: "adet" },
@@ -23,8 +23,9 @@ export const FOODS = [
   { n: "köfte", a: ["köfte"], k: [230, 17, 6, 15], unit: 40, unitName: "adet" },
   { n: "ton balığı (konserve, süzülmüş)", a: ["ton balığı", "ton"], k: [116, 26, 0, 1], unit: 80, unitName: "porsiyon" },
   { n: "somon (pişmiş)", a: ["somon"], k: [206, 22, 0, 12], unit: 120, unitName: "porsiyon" },
-  { n: "pirinç pilavı", a: ["pilav", "pirinç pilavı"], k: [130, 2.7, 28, 0.3], tbsp: 12, unit: 150, unitName: "porsiyon" },
-  { n: "bulgur pilavı (yağlı)", a: ["yağlı bulgur pilavı", "bulgur pilavı yağlı", "tereyağlı bulgur pilavı"], k: [135, 3.1, 19, 5], tbsp: 12, unit: 150, unitName: "porsiyon" },
+  { n: "pirinç pilavı", a: ["pilav", "pirinç pilavı"], k: [130, 2.7, 28, 0.3], tbsp: 15, unit: 150, unitName: "porsiyon" },
+  { n: "pirinç pilavı (yağlı)", a: ["yağlı pilav", "pilav yağlı", "tereyağlı pilav", "tereyağlı pirinç pilavı", "sade pilav"], k: [165, 2.8, 27, 4.8], tbsp: 15, unit: 150, unitName: "porsiyon" },
+  { n: "bulgur pilavı (yağlı)", a: ["yağlı bulgur pilavı", "bulgur pilavı yağlı", "tereyağlı bulgur pilavı"], k: [135, 3.1, 19, 5], tbsp: 15, unit: 150, unitName: "porsiyon" },
   { n: "kuru fasulye (yağlı)", a: ["yağlı kuru fasulye", "kuru fasulye yağlı", "ev yapımı kuru fasulye"], k: [140, 6.5, 14, 6.5], unit: 200, unitName: "porsiyon" },
   { n: "bulgur pilavı", a: ["bulgur", "bulgur pilavı"], k: [83, 3, 18.6, 0.2], tbsp: 12, unit: 150, unitName: "porsiyon" },
   { n: "makarna (pişmiş)", a: ["makarna"], k: [131, 5, 25, 1.1], unit: 180, unitName: "porsiyon" },
@@ -41,7 +42,7 @@ export const FOODS = [
   { n: "şeker", a: ["şeker"], k: [387, 0, 100, 0], tbsp: 12.6, unit: 5, unitName: "tatlı kaşığı" },
   { n: "çikolata (sütlü)", a: ["çikolata"], k: [535, 7.7, 59, 30], unit: 10, unitName: "kare" },
   { n: "simit", a: ["simit"], k: [300, 9, 55, 5], unit: 120, unitName: "adet" },
-  { n: "lahmacun", a: ["lahmacun"], k: [210, 9, 28, 7], unit: 120, unitName: "adet" },
+  { n: "lahmacun", a: ["lahmacun"], k: [225, 9.5, 27, 8.5], unit: 150, unitName: "adet" },
   { n: "döner (porsiyon)", a: ["döner"], k: [215, 17, 3, 15], unit: 150, unitName: "porsiyon" },
   { n: "ayran", a: ["ayran"], k: [37, 2, 2.8, 1.8], tbsp: 15, unit: 200, unitName: "bardak" },
   { n: "kola", a: ["kola", "coca cola"], k: [42, 0, 10.6, 0], unit: 330, unitName: "kutu" },
@@ -157,6 +158,9 @@ export function parseMeal(text, extra = []) {
       continue;
     }
     // Besinin kendi birimi (ör. "kase") yerine başka bir ölçü yazıldıysa ("5 yemek kaşığı yoğurt") ortalama gramı kullan
+    // Besinin kendi birimi olmayan ve ortalama gramı bilinmeyen bir ölçü ("1 dilim avokado", "1 kase ekmek") tam porsiyona
+    // düşürülmez; yapay zekâ tahminine gönderilir. "adet"/"porsiyon" besinin kendi tipik ölçüsü sayılır.
+    if (unit && !["g", "gr", "gram", "ml", "adet", "porsiyon"].includes(unit) && unit !== food.unitName && !SPOON[unit] && !GENERIC_G[unit]) { missing.push(p); continue; }
     const gPer = SPOON[unit] ? (food.tbsp || 15) * SPOON[unit] : unit && unit !== food.unitName && GENERIC_G[unit] ? GENERIC_G[unit] : food.unit;
     const grams = +(["g", "gr", "gram", "ml"].includes(unit) ? qty : qty * gPer).toFixed(1);
     const r = grams / 100;

@@ -68,7 +68,9 @@ export function calcTargets(p) {
   const mk = Math.round(Number(p.manualKcal));
   const manual = mk >= 1000 && mk <= 6000;
   kcal = manual ? mk : auto;
-  const protein = Math.round(p.weight * (p.goal === "lose" ? 1.8 : 1.6));
+  // VKİ 30'un üzerinde protein, VKİ 27'ye karşılık gelen kiloyu temel alır (hedef şişmesin)
+  const hm = p.height / 100, pw = p.weight / (hm * hm) > 30 ? 27 * hm * hm : p.weight;
+  const protein = Math.round(pw * (p.goal === "lose" ? 1.8 : 1.6));
   const fat = Math.round((kcal * 0.27) / 9);
   const carb = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
   const bmi = p.weight / Math.pow(p.height / 100, 2);

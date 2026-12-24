@@ -47,3 +47,7 @@ Bu paketteki dosyaları mevcut depo kök dizinine kopyala ve aynı isimli dosyal
 - `/api/estimate` yalnızca kendi sitenden gelen isteği kabul eder ve IP başına 10 dakikada 30 istekle sınırlıdır. Ek alan adı gerekirse Vercel'de `ALLOWED_ORIGINS` ortam değişkenine virgülle yaz.
 - E-posta doğrulama ve şifre sıfırlama akışları Supabase panelindeki Auth ayarlarına bağlıdır. Bu sürümde şifre sıfırlama ekranı eklenmedi.
 - Yayına almadan önce iki ayrı tarayıcı/cihazda hesap, RLS, yükleme, geri yükleme ve çevrimdışı kullanım testleri yapılmalıdır.
+
+## Testler
+
+Veri bütünlüğü testleri (besin/menü/antrenman verisi): proje klasöründe `node --test` çalıştırın (Node 20+).

@@ -31,8 +31,12 @@ const dkey = n => `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0"
 const todayStr = () => dkey(new Date());
 
 // ---------- Durum ----------
-const defaults = { profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true, favorites: [], customFoods: [], myProgram: null };
-let S = (() => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { ...defaults }; } })();
+const defaults = { profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true, favorites: [], customFoods: [], myProgram: null, lifts: {} };
+let S = (() => {
+  const raw = localStorage.getItem(KEY);
+  try { return { ...defaults, ...JSON.parse(raw) }; }
+  catch { if (raw) { try { localStorage.setItem(KEY + "-bozuk", raw); } catch {} } return { ...defaults }; } // bozuk veri silinmez, yedeği saklanır
+})();
 const save = () => {
   S.localUpdatedAt = new Date().toISOString();
   localStorage.setItem(KEY, JSON.stringify(S));
@@ -77,7 +81,13 @@ function weightOn(k) {
 const sum = (items) => items.reduce((a, i) => ({ kcal: a.kcal + i.kcal, p: a.p + i.p, c: a.c + i.c, f: a.f + i.f }), { kcal: 0, p: 0, c: 0, f: 0 });
 const dayTotals = d => sum(Object.values(d.meals).flat());
 
-function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2200); }
+let toastTimer;
+function toast(m, action) {
+  const t = $("#toast"); t.textContent = m; clearTimeout(toastTimer);
+  if (action) { const b = document.createElement("button"); b.type = "button"; b.className = "toast-act"; b.textContent = action.label; b.onclick = () => { t.classList.remove("show"); action.fn(); }; t.appendChild(b); }
+  t.classList.toggle("has-act", !!action); t.classList.add("show");
+  toastTimer = setTimeout(() => t.classList.remove("show"), action ? 5000 : 2200);
+}
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 // ---------- Sekmeler ----------
@@ -154,6 +164,45 @@ function askExercise(title, v) {
     const first = dlg.querySelector("input"); first.focus(); first.select();
   });
 }
+// ---------- Antrenman kaydı (ağırlık × tekrar) ve dinlenme sayacı ----------
+const dShort = k => parseKey(k).toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+const fmtKg = v => String(v).replace(".", ",");
+function restSecs(t) { const m = String(t || "").match(/(\d+)\s*(dk|dak)?/i); if (!m) return 45; const n = +m[1] * (m[2] ? 60 : 1); return Math.min(600, Math.max(10, n)); }
+function liftRow(di, ei, e) {
+  const key = e.n.toLowerCase(), list = (S.lifts && S.lifts[key]) || [], today = todayStr();
+  const cur = list.find(x => x.d === today), prev = [...list].reverse().find(x => x.d !== today);
+  const info = [cur ? `<b>Bugün: ${fmtKg(cur.kg)} kg × ${cur.r} ✓</b>` : "", prev ? `Geçen: ${fmtKg(prev.kg)} kg × ${prev.r} · ${dShort(prev.d)}` : (cur ? "" : "Henüz kayıt yok")].filter(Boolean).join(" · ");
+  const sec = restSecs(e.rest);
+  return `<div class="lift"><div class="mu">${info}</div><div class="lf"><input type="number" inputmode="decimal" step="0.5" min="0" placeholder="kg" aria-label="Ağırlık (kg)" data-lk="${di}:${ei}" value="${cur ? cur.kg : (prev ? prev.kg : "")}"><span>×</span><input type="number" inputmode="numeric" min="0" placeholder="tekrar" aria-label="Tekrar" data-lr="${di}:${ei}" value="${cur ? cur.r : (prev ? prev.r : "")}"><button class="sec" data-lsave="${di}:${ei}">Kaydet</button><button class="sec" data-rest="${sec}" aria-label="Dinlenme sayacı">⏱ ${sec} sn</button></div></div>`;
+}
+let restTimer = null;
+function stopRest() { if (restTimer) { clearInterval(restTimer); restTimer = null; } const b = document.getElementById("rest-bar"); if (b) b.remove(); }
+function startRest(sec) {
+  stopRest();
+  const end = Date.now() + sec * 1000, bar = document.createElement("div");
+  bar.id = "rest-bar"; bar.innerHTML = `<span class="rt">⏱ <b></b></span><i><u></u></i><button type="button" class="sec">Durdur</button>`;
+  document.body.appendChild(bar); bar.querySelector("button").onclick = () => stopRest();
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+    bar.querySelector("b").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    bar.querySelector("u").style.width = `${Math.min(100, ((sec - left) / sec) * 100)}%`;
+    if (left <= 0) { clearInterval(restTimer); restTimer = null; bar.classList.add("done"); try { navigator.vibrate && navigator.vibrate([250, 120, 250]); } catch {} toast("Dinlenme bitti, sıradaki sete geç 💪"); setTimeout(() => bar.remove(), 3500); }
+  };
+  tick(); restTimer = setInterval(tick, 250);
+}
+function bindLifts(mp) {
+  document.querySelectorAll("[data-lsave]").forEach(b => b.onclick = () => {
+    const [di, ei] = b.dataset.lsave.split(":").map(Number), e = mp.days[di].ex[ei];
+    const kg = parseFloat(document.querySelector(`[data-lk="${di}:${ei}"]`).value.replace(",", ".")), r = parseInt(document.querySelector(`[data-lr="${di}:${ei}"]`).value, 10);
+    if (!(kg >= 0) || !(r > 0) || kg > 1000 || r > 1000) { toast("Ağırlık ve tekrar sayısını gir"); return; }
+    S.lifts = S.lifts || {};
+    const key = e.n.toLowerCase(), list = (S.lifts[key] = S.lifts[key] || []), today = todayStr(), cur = list.find(x => x.d === today);
+    if (cur) { cur.kg = kg; cur.r = r; } else list.push({ d: today, kg, r });
+    list.sort((x, y) => x.d.localeCompare(y.d)); if (list.length > 20) list.splice(0, list.length - 20);
+    save(); renderWorkout(); toast("Kaydedildi");
+  });
+  document.querySelectorAll("[data-rest]").forEach(b => b.onclick = () => startRest(+b.dataset.rest));
+}
 function gymInfo(n) {
   const g = GYMINFO[String(n).toLowerCase()]; if (!g) return "";
   return `<div class="exinfo"><div><span>🎯 Çalışan kas</span>${esc(g.m)}</div><div><span>✅ Doğru form</span>${esc(g.t)}</div><div><span>⚠️ Sık hata</span>${esc(g.h)}</div></div>`;
@@ -229,7 +278,8 @@ function renderToday() {
   $("#wplus").onclick = () => { d.water++; save(); renderToday(); };
   $("#wminus").onclick = () => { if (d.water > 0) { d.water--; save(); renderToday(); } };
   document.querySelectorAll("[data-w]").forEach(el => el.onclick = () => { const n = +el.dataset.w; d.water = d.water === n ? n - 1 : n; save(); renderToday(); });
-  document.querySelectorAll("[data-del]").forEach(el => el.onclick = () => { const [m, i] = el.dataset.del.split(":"); d.meals[m].splice(+i, 1); save(); renderToday(); });
+  document.querySelectorAll("[data-del]").forEach(el => el.onclick = () => { const [m, i] = el.dataset.del.split(":"); const [gone] = d.meals[m].splice(+i, 1); save(); renderToday();
+    toast("Silindi", { label: "Geri al", fn: () => { d.meals[m].splice(Math.min(+i, d.meals[m].length), 0, gone); save(); renderToday(); } }); });
   document.querySelectorAll("[data-add]").forEach(el => el.onclick = () => openAdd(el.dataset.add));
   document.querySelectorAll("[data-copy]").forEach(el => el.onclick = () => {
     const slot = el.dataset.copy, ym = yesterdayMeal(slot, d); if (!ym) return;
@@ -364,13 +414,26 @@ function openAdd(mealId) {
   <div class="card">
     <label>Ne yedin? (örn: 2 yumurta, 150 g tavuk, 1 dilim ekmek)</label>
     <textarea id="txt" rows="3" placeholder="2 yumurta, 1 dilim ekmek, 5 zeytin"></textarea>
-    <div class="row" style="margin-top:10px"><button id="go">Hesapla</button><button class="sec" id="photoBtn">📷 Fotoğraf</button><input id="photo" type="file" accept="image/*" capture="environment" hidden></div>
+    <div class="row" style="margin-top:10px"><button id="go">Hesapla</button><button class="sec" id="photoBtn">📷 Fotoğraf</button><button class="sec" id="mic" hidden aria-label="Sesle yaz">🎤</button><input id="photo" type="file" accept="image/*" capture="environment" hidden></div>
     <div id="sug" class="chips" style="margin-top:8px"></div>
     <div class="mu" style="margin-top:8px">Listede olanlar anında hesaplanır; bulunamayanlar için yapay zekâ tahmini (✨) kullanılır.</div>
   </div>
   ${S.favorites.length ? `<div class="card"><b>⭐ Favorilerim</b>${S.favorites.map((f, i) => `<div class="item"><div>${esc(f.name)}<small>${esc(f.desc)} · ${f.kcal} kcal</small></div><div><button class="sec" data-favadd="${i}">+ Ekle</button> <button class="del" data-favdel="${i}">✕</button></div></div>`).join("")}</div>` : ""}
   <div id="res"></div><button class="sec" id="back" style="width:100%">← Geri</button>`;
   $("#back").onclick = renderToday;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR) {
+    const mic = $("#mic"); mic.hidden = false; let rec = null;
+    mic.onclick = () => {
+      if (rec) { rec.stop(); return; }
+      rec = new SR(); rec.lang = "tr-TR"; rec.interimResults = false; rec.maxAlternatives = 1;
+      mic.textContent = "⏹"; toast("Dinliyorum…");
+      rec.onresult = ev => { const t = ev.results[0][0].transcript.trim(); const box = $("#txt"); box.value = (box.value.trim() ? box.value.trim() + ", " : "") + t; box.dispatchEvent(new Event("input")); $("#go").click(); };
+      rec.onerror = () => toast("Ses alınamadı; izni kontrol et");
+      rec.onend = () => { rec = null; mic.textContent = "🎤"; };
+      try { rec.start(); } catch { rec = null; mic.textContent = "🎤"; }
+    };
+  }
   document.querySelectorAll("[data-favadd]").forEach(el => el.onclick = () => { const { ...f } = S.favorites[+el.dataset.favadd]; day().meals[mealId].push(f); save(); toast("Eklendi"); renderToday(); });
   document.querySelectorAll("[data-favdel]").forEach(el => el.onclick = () => { S.favorites.splice(+el.dataset.favdel, 1); save(); openAdd(mealId); });
   $("#txt").oninput = () => {
@@ -571,7 +634,7 @@ function renderWorkout() {
   if (mp && migrateProgram(mp)) save();
   const myHtml = !mp ? `<div class="card"><b>🏋️ Kendi programım</b><div class="mu" style="margin:4px 0 10px">Salon programını (Gün 1-4 ve Karın Hareketleri) tek dokunuşla ekle. Sonra hareketleri düzenleyebilir, ekleyip silebilirsin.</div><button id="mp-load" style="width:100%">Programımı ekle</button></div>`
     : mp.days.map((dy, di) => { const done = todayD.workoutPlan === dy.title; return `<details class="card wk wkd"><summary class="wk-head" data-k="mp${di}"><span class="wk-day">${/^Gün (\d)/.test(dy.title) ? dy.title.match(/^Gün (\d)/)[1] : "★"}</span><div><b>${esc(dy.title.replace(/^Gün \d+ · ?/, "") || dy.title)}</b><div class="mu">${dy.ex.length} hareket${dy.sub ? " · " + esc(dy.sub) : ""}${done ? " · ✓ bugün yapıldı" : ""}</div></div></summary>
-      ${dy.ex.length ? dy.ex.map((e, ei) => `<div class="ex2"><div class="ex2-top"><span class="ex2-n">${ei + 1}</span><div class="ex2-t"><b>${esc(e.n)}${GYMINFO[e.n.toLowerCase()] ? `<span class="mu" style="font-weight:500"> · ${esc(GYMINFO[e.n.toLowerCase()].m.split(" · ")[0])}</span>` : ""}</b><small>${esc(e.s)}${e.note ? ` · <span style="color:var(--sand)">${esc(e.note)}</span>` : ""}${e.rest ? ` · ${esc(e.rest)} dinlenme` : ""}</small></div><span><button class="del" data-mpe="${di}:${ei}" title="Düzenle" style="color:var(--muted)">✎</button><button class="del" data-mpd="${di}:${ei}">✕</button></span></div>${EXIMG[e.n.toLowerCase()] ? `<details class="exfr-d"><summary class="mu">Hareketi gör</summary><div class="exfr"><img loading="lazy" alt="${esc(e.n)} başlangıç" src="img/ex/${EXIMG[e.n.toLowerCase()]}-0.webp"><img class="b" loading="lazy" alt="${esc(e.n)} bitiş" src="img/ex/${EXIMG[e.n.toLowerCase()]}-1.webp"></div>${gymInfo(e.n)}</details>` : GYMINFO[e.n.toLowerCase()] ? `<details class="exfr-d"><summary class="mu">Nasıl yapılır?</summary>${gymInfo(e.n)}</details>` : ""}</div>`).join("") : `<div class="mu" style="padding:8px 0">Bu güne henüz hareket eklenmedi.</div>`}
+      ${dy.ex.length ? dy.ex.map((e, ei) => `<div class="ex2"><div class="ex2-top"><span class="ex2-n">${ei + 1}</span><div class="ex2-t"><b>${esc(e.n)}${GYMINFO[e.n.toLowerCase()] ? `<span class="mu" style="font-weight:500"> · ${esc(GYMINFO[e.n.toLowerCase()].m.split(" · ")[0])}</span>` : ""}</b><small>${esc(e.s)}${e.note ? ` · <span style="color:var(--sand)">${esc(e.note)}</span>` : ""}${e.rest ? ` · ${esc(e.rest)} dinlenme` : ""}</small></div><span><button class="del" data-mpe="${di}:${ei}" title="Düzenle" style="color:var(--muted)">✎</button><button class="del" data-mpd="${di}:${ei}">✕</button></span></div>${liftRow(di, ei, e)}${EXIMG[e.n.toLowerCase()] ? `<details class="exfr-d"><summary class="mu">Hareketi gör</summary><div class="exfr"><img loading="lazy" alt="${esc(e.n)} başlangıç" src="img/ex/${EXIMG[e.n.toLowerCase()]}-0.webp"><img class="b" loading="lazy" alt="${esc(e.n)} bitiş" src="img/ex/${EXIMG[e.n.toLowerCase()]}-1.webp"></div>${gymInfo(e.n)}</details>` : GYMINFO[e.n.toLowerCase()] ? `<details class="exfr-d"><summary class="mu">Nasıl yapılır?</summary>${gymInfo(e.n)}</details>` : ""}</div>`).join("") : `<div class="mu" style="padding:8px 0">Bu güne henüz hareket eklenmedi.</div>`}
       <div class="row" style="margin-top:10px"><button class="sec" data-mpa="${di}" style="flex:1">+ Hareket ekle</button><button class="${done ? "" : "sec"}" data-wdone="${esc(dy.title)}" style="flex:1">${done ? "✓ Bugün yapıldı" : "Bugün yaptım"}</button></div></details>`; }).join("")
     + `<details style="margin-bottom:12px"><summary class="mu" style="cursor:pointer">⚙️ Program ayarları</summary><div class="row" style="margin-top:6px"><button class="del" id="mp-reset" style="color:var(--muted)">Programı varsayılana sıfırla</button><button class="del" id="mp-remove">Programı sil</button></div></details>`;
   $("#app").innerHTML = `<h1>${mp ? "Spor programım" : "Evde spor programı"}</h1><div class="card row sp"><div><b>Bu hafta</b><div class="mu">${wkNow.n >= w.days ? "Haftalık hedefe ulaştın 🎉" : `Hedefe ${w.days - wkNow.n} gün kaldı`}</div></div><div class="wk-count"><b>${wkNow.n}</b>/${w.days}</div></div>
@@ -587,7 +650,9 @@ function renderWorkout() {
   if ($("#mp-load")) $("#mp-load").onclick = () => { S.myProgram = JSON.parse(JSON.stringify(DEFAULT_PROGRAM)); save(); renderWorkout(); toast("Program eklendi"); };
   if ($("#mp-reset")) $("#mp-reset").onclick = () => { if (confirm("Program varsayılan haline dönecek; yaptığın düzenlemeler silinecek. Devam edilsin mi?")) { S.myProgram = JSON.parse(JSON.stringify(DEFAULT_PROGRAM)); save(); renderWorkout(); } };
   if ($("#mp-remove")) $("#mp-remove").onclick = () => { if (confirm("Programın tamamı silinecek. Devam edilsin mi?")) { S.myProgram = null; save(); renderWorkout(); } };
-  document.querySelectorAll("[data-mpd]").forEach(b => b.onclick = () => { const [di, ei] = b.dataset.mpd.split(":").map(Number); const e = mp.days[di].ex[ei]; if (!confirm(`"${e.n}" silinsin mi?`)) return; mp.days[di].ex.splice(ei, 1); save(); renderWorkout(); });
+  document.querySelectorAll("[data-mpd]").forEach(b => b.onclick = () => { const [di, ei] = b.dataset.mpd.split(":").map(Number); const [gone] = mp.days[di].ex.splice(ei, 1); save(); renderWorkout();
+    toast(`"${gone.n}" silindi`, { label: "Geri al", fn: () => { mp.days[di].ex.splice(Math.min(ei, mp.days[di].ex.length), 0, gone); save(); renderWorkout(); } }); });
+  bindLifts(mp);
   document.querySelectorAll("[data-mpe]").forEach(b => b.onclick = async () => { const [di, ei] = b.dataset.mpe.split(":").map(Number), e = mp.days[di].ex[ei];
     const r = await askExercise("Hareketi düzenle", { n: e.n, s: e.s, note: e.note || "" }); if (!r) return;
     Object.assign(e, { n: r.n || e.n, s: r.s, note: r.note }); save(); renderWorkout(); });
@@ -613,17 +678,42 @@ function renderWorkout() {
 }
 
 // ---------- İlerleme: kilo grafiği + haftalık özet ----------
+// Son 7 gün protein tutarlılığı + son haftaların kilo eğilimi (pasif bilgi kartı; öneri verirken alt sınırın altına inmez)
+function insightCard() {
+  const g = S.plan; if (!g) return "";
+  const r7 = windowRows(7, 0).filter(r => isLogged(r.d));
+  const okP = r7.filter(r => dayTotals(r.d).p >= g.protein * 0.9).length;
+  const pRow = r7.length ? `<div class="item"><div>Protein tutarlılığı<small>Kayıt tuttuğun ${r7.length} günün ${okP} tanesinde protein hedefinin %90'ına ulaştın</small></div><b>${okP}/${r7.length}</b></div>` : "";
+  const rows = windowRows(28, 0), kc = rows.filter(r => isLogged(r.d)).map(r => dayTotals(r.d).kcal);
+  const wp = rows.filter(r => r.d && r.d.weight).map(r => ({ t: parseKey(r.k).getTime() / 864e5, w: r.d.weight }));
+  let aRow = "";
+  if (kc.length >= 10 && wp.length >= 4 && wp[wp.length - 1].t - wp[0].t >= 14) {
+    const n = wp.length, mx = avgOf(wp.map(x => x.t)), my = avgOf(wp.map(x => x.w));
+    const sl = wp.reduce((a, x) => a + (x.t - mx) * (x.w - my), 0) / wp.reduce((a, x) => a + (x.t - mx) ** 2, 0) * 7; // kg/hafta
+    const avg = Math.round(avgOf(kc)), goal = S.profile.goal, floor = Math.max(1200, g.bmr || 0), sg = (sl > 0 ? "+" : "") + sl.toFixed(1).replace(".", ",");
+    const canCut = g.kcal - 100 >= floor;
+    let msg;
+    if (goal === "lose") msg = sl <= -0.2 && sl >= -1 ? "Hedefinle uyumlu gidiyor." : sl > -0.2 ? `Kilo yaklaşık sabit.${canCut ? " İstersen günlük bütçeyi 100 kcal azaltmayı deneyebilirsin; önce kayıtların tutarlı mı diye bak." : ""}` : "Kayıp haftada 1 kg'ı aşıyor, bu hızlı olabilir; bütçeyi biraz artırmayı düşün.";
+    else if (goal === "gain") msg = sl >= 0.1 && sl <= 0.75 ? "Hedefinle uyumlu gidiyor." : sl < 0.1 ? "Kilo artmıyor; istersen bütçeyi 100 kcal artırmayı deneyebilirsin." : "Artış hızlı; bütçeyi biraz azaltmayı düşün.";
+    else msg = Math.abs(sl) <= 0.3 ? "Kilon sabit, hedefinle uyumlu." : sl > 0 ? `Kilo yavaşça artıyor.${canCut ? " İstersen bütçeyi 100 kcal azaltabilirsin." : ""}` : "Kilo yavaşça düşüyor; bütçeyi biraz artırmayı düşün.";
+    aRow = `<div class="item"><div>Son haftaların eğilimi<small>Ortalama ${avg} kcal/gün · kilo ${sg} kg/hafta. ${msg}</small></div></div>`;
+  }
+  if (!pRow && !aRow) return "";
+  return `<div class="card"><b>🔎 İçgörüler</b>${pRow}${aRow}<div class="mu" style="margin-top:8px">Bunlar kayıtlarına dayalı tahminlerdir; sağlık sorunun varsa hedef değiştirmeden önce uzmana danış.</div></div>`;
+}
 function weightChart(pts) {
   const W = 320, H = 150, pl = 34, pr = 10, pt = 12, pb = 24;
   const ys = pts.map(p => p.w), lo = Math.floor(Math.min(...ys) - 0.5), hi = Math.ceil(Math.max(...ys) + 0.5);
   const t0 = pts[0].t, t1 = pts[pts.length - 1].t, X = t => pl + (t1 === t0 ? (W - pl - pr) / 2 : ((t - t0) / (t1 - t0)) * (W - pl - pr));
   const Y = v => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb);
   const fmt = t => new Date(t).toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+  const ma = pts.map(p => { const w = pts.filter(q => q.t <= p.t && p.t - q.t < 7 * 864e5); return { t: p.t, w: w.reduce((a, q) => a + q.w, 0) / w.length }; });
+  const maLine = pts.length > 2 ? `<polyline fill="none" stroke="var(--sand)" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round" points="${ma.map(p => `${X(p.t).toFixed(1)},${Y(p.w).toFixed(1)}`).join(" ")}"/>` : "";
   const line = pts.length > 1 ? `<polyline fill="none" stroke="var(--g)" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p => `${X(p.t).toFixed(1)},${Y(p.w).toFixed(1)}`).join(" ")}"/>` : "";
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Kilo grafiği" style="display:block;color:var(--mu)">
     <line x1="${pl}" x2="${W - pr}" y1="${Y(lo)}" y2="${Y(lo)}" stroke="var(--bd)"/><line x1="${pl}" x2="${W - pr}" y1="${Y(hi)}" y2="${Y(hi)}" stroke="var(--bd)"/>
     <text x="${pl - 5}" y="${Y(hi) + 4}" font-size="11" text-anchor="end" fill="currentColor">${hi}</text><text x="${pl - 5}" y="${Y(lo) + 4}" font-size="11" text-anchor="end" fill="currentColor">${lo}</text>
-    ${line}${pts.map(p => `<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.w).toFixed(1)}" r="3.5" fill="var(--g)"/>`).join("")}
+    ${line}${maLine}${pts.map(p => `<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.w).toFixed(1)}" r="3.5" fill="var(--g)"/>`).join("")}
     <text x="${X(t0)}" y="${H - 6}" font-size="11" text-anchor="${pts.length > 1 ? "start" : "middle"}" fill="currentColor">${fmt(t0)}</text>${pts.length > 1 ? `<text x="${X(t1)}" y="${H - 6}" font-size="11" text-anchor="end" fill="currentColor">${fmt(t1)}</text>` : ""}</svg>`;
 }
 // Dönem: son n gün ve ondan önceki n gün karşılaştırılır
@@ -728,6 +818,7 @@ function renderProgress() {
     return `<div class="card"><div class="row sp"><b>💪 Spor</b><span class="mu">Bu hafta ${cw.n} / ${tg} gün${cw.n >= tg ? " ✅" : ""}</span></div>
     <div class="row" style="align-items:flex-end;gap:8px;margin-top:10px;height:80px">${ws.map((w, i) => `<div style="flex:1;text-align:center"><div style="height:50px;display:flex;align-items:flex-end;background:var(--surface-2);border-radius:6px"><div style="width:100%;height:${Math.round(w.n / mx * 50)}px;min-height:${w.n ? 4 : 0}px;background:${w.n >= tg ? "var(--g)" : "var(--sage)"};border-radius:6px"></div></div><small class="mu">${w.n}</small><br><small class="mu">${i === ws.length - 1 ? "bu hf." : shortDate(w.start)}</small></div>`).join("")}</div>
     <div class="mu" style="margin-top:6px">Son 4 hafta · hedef: haftada ${tg} gün (Spor sekmesindeki ayardan). Bugün sekmesinde "spor yaptım" diye işaretlersin.</div></div>`; })()}
+  ${insightCard()}
   <div class="card"><b>⚖️ Kilo</b>${wBlock}</div>
   ${list.length ? `<div class="card"><b>🗓 Günler</b><div class="mu">Bir güne dokunarak o günü aç, görüntüle veya düzenle.</div>
     ${shown.map(r => { const d = r.d, t = dayTotals(d); return `<div class="item" data-goday="${r.k}" style="cursor:pointer"><div>${dayLabel(r.k)} · ${shortDate(r.k)}<small>${isLogged(d) ? Math.round(t.kcal) + " kcal" : "yemek kaydı yok"}${d.steps ? " · " + d.steps + " adım" : ""}${d.water ? " · " + (d.water * 0.25).toFixed(1) + " L" : ""}</small></div><div>${d.weight ? d.weight + " kg " : ""}›</div></div>`; }).join("")}
@@ -768,6 +859,8 @@ function cleanImport(raw) {
   const w = data.workout || {};
   out.workout = { days: [2, 3, 4, 5].includes(+w.days) ? +w.days : 3, level: ["beginner", "intermediate", "advanced"].includes(w.level) ? w.level : "beginner", walkOutside: !!w.walkOutside };
   out.favorites = Array.isArray(data.favorites) ? data.favorites.filter(i => i && typeof i === "object" && i.name).slice(0, 40).map(i => ({ name: String(i.name).slice(0, 120), desc: String(i.desc ?? "").slice(0, 120), kcal: num(i.kcal), p: num(i.p), c: num(i.c), f: num(i.f), ...(i.ai ? { ai: true } : {}) })) : [];
+  out.lifts = {};
+  if (data.lifts && typeof data.lifts === "object") for (const [k, v] of Object.entries(data.lifts).slice(0, 300)) if (Array.isArray(v)) out.lifts[String(k).slice(0, 80).toLowerCase()] = v.filter(x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.d) && Number.isFinite(+x.kg) && Number.isFinite(+x.r)).slice(-20).map(x => ({ d: x.d, kg: +x.kg, r: +x.r }));
   const mpd = data.myProgram;
   out.myProgram = mpd && Array.isArray(mpd.days) ? { name: String(mpd.name || "Programım").slice(0, 60), days: mpd.days.slice(0, 14).map(dy => ({ title: String((dy && dy.title) || "Gün").slice(0, 80), ex: (Array.isArray(dy && dy.ex) ? dy.ex : []).slice(0, 40).filter(e => e && e.n).map(e => ({ n: String(e.n).slice(0, 80), s: String(e.s || "").slice(0, 80), note: String(e.note || "").slice(0, 80), rest: String(e.rest || "").slice(0, 20) })) })) } : null;
   out.customFoods = Array.isArray(data.customFoods) ? data.customFoods.filter(f => f && f.pp && Array.isArray(f.a) && f.a[0] && Array.isArray(f.k) && f.k.length === 4).slice(0, 100).map(f => ({ n: String(f.n || f.a[0]).slice(0, 80), a: f.a.slice(0, 4).map(x => String(x).toLocaleLowerCase("tr").slice(0, 80)), k: f.k.map(x => num(x)), unit: 1, unitName: "porsiyon", pp: true })) : [];
@@ -797,7 +890,9 @@ function applyImport(inc, mode) {
     const customFoods = [...(S.customFoods || [])];
     for (const f of inc.customFoods) if (!customFoods.some(y => y.a[0] === f.a[0])) customFoods.push(f);
     const myProgram = S.myProgram || inc.myProgram || null;
-    S = { ...base, myProgram, days, supps, favorites: favorites.slice(0, 40), customFoods: customFoods.slice(0, 100), lastBackup: S.lastBackup };
+    const lifts = { ...(inc.lifts || {}) };
+    for (const [k, v] of Object.entries(S.lifts || {})) { const m = new Map((lifts[k] || []).map(x => [x.d, x])); v.forEach(x => m.set(x.d, x)); lifts[k] = [...m.values()].sort((a, b) => a.d.localeCompare(b.d)).slice(-20); }
+    S = { ...base, lifts, myProgram, days, supps, favorites: favorites.slice(0, 40), customFoods: customFoods.slice(0, 100), lastBackup: S.lastBackup };
   }
   pruneEmpty(); save(); viewDate = todayStr();
 }
@@ -938,3 +1033,14 @@ function syncBanner() {
 }
 window.addEventListener("diyetim:sync-conflict", syncBanner);
 setInterval(syncBanner, 3000); syncBanner();
+
+// Klavye: ← / → ile günler arası geçiş (yazı yazmıyorsan)
+document.addEventListener("keydown", ev => {
+  if (ev.altKey || ev.ctrlKey || ev.metaKey || document.querySelector("dialog[open]")) return;
+  const el = document.activeElement; if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+  if (ev.key === "ArrowLeft") $("#prevd")?.click(); else if (ev.key === "ArrowRight") $("#nextd")?.click();
+});
+// Etkin sekme ekran okuyuculara bildirilir
+(() => { const nav = document.getElementById("tabs"); if (!nav) return;
+  const mark = () => nav.querySelectorAll("button").forEach(b => { if (b.classList.contains("active")) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+  new MutationObserver(mark).observe(nav, { attributes: true, subtree: true, attributeFilter: ["class"] }); mark(); })();

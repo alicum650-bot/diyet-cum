@@ -25,6 +25,24 @@
   <button data-tab="profile" aria-label="Profil"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.8 20c.8-3.6 3.6-5.6 7.2-5.6s6.4 2 7.2 5.6"/></svg><span>Profil</span></button>
 </nav>
 <div id="toast" role="status" aria-live="polite"></div>
+<script>
+// Kurtarma ekranı: beklenmedik bir hatada boş ekran yerine yedek indirme / sıfırlama seçeneği sunar
+(function () {
+  var shown = false, KEY = "diyetim-v1";
+  function raw() { return localStorage.getItem(KEY) || localStorage.getItem(KEY + "-bozuk") || ""; }
+  function show() {
+    if (shown) return; shown = true;
+    var d = document.createElement("div"); d.id = "crash"; d.setAttribute("role", "alert");
+    d.innerHTML = "<b>Bir hata oluştu</b><p>Verilerin bu cihazda duruyor. Önce yedeğini indir, sonra yeniden yüklemeyi dene.</p><div class=\"row\"><button id=\"c-dl\">Yedeği indir</button><button id=\"c-rl\" class=\"sec\">Yeniden yükle</button><button id=\"c-rs\" class=\"sec\">Sıfırla</button></div>";
+    document.body.appendChild(d);
+    document.getElementById("c-dl").onclick = function () { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([raw() || "{}"], { type: "application/json" })); a.download = "diyetim-ham-yedek.json"; a.click(); };
+    document.getElementById("c-rl").onclick = function () { location.reload(); };
+    document.getElementById("c-rs").onclick = function () { if (confirm("Bu cihazdaki tüm veriler silinecek (bulut hesabın varsa oradan geri gelir). Yedeği indirdin mi? Devam edilsin mi?")) { localStorage.removeItem(KEY); localStorage.removeItem(KEY + "-bozuk"); location.reload(); } };
+  }
+  window.addEventListener("error", function (e) { if (e.filename && e.filename.indexOf(location.origin) === 0) show(); });
+  window.addEventListener("unhandledrejection", function (e) { var m = String((e.reason && e.reason.message) || e.reason || ""); if (!/Failed to fetch|NetworkError|Load failed|AbortError|aborted|timeout/i.test(m)) show(); });
+})();
+</script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

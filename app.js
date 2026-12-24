@@ -133,6 +133,27 @@ function migrateProgram(mp) {
   if (ch) Object.values(S.days).forEach(d => { if (d && TITLE_MAP[d.workoutPlan]) d.workoutPlan = TITLE_MAP[d.workoutPlan]; });
   return ch;
 }
+// Hareket ekle/düzenle penceresi (prompt() yerine <dialog>); iptalde null döner
+function askExercise(title, v) {
+  return new Promise(resolve => {
+    const dlg = document.createElement("dialog"); dlg.className = "dlg";
+    const names = Object.keys(EXIMG).map(k => k.replace(/\b\w/g, c => c.toUpperCase()));
+    dlg.innerHTML = `<form method="dialog"><h3>${esc(title)}</h3>
+      <label>Hareket adı</label><input name="n" list="exnames" maxlength="80" autocomplete="off" value="${esc(v.n)}" required>
+      <datalist id="exnames">${names.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
+      <label>Set / tekrar</label><input name="s" maxlength="80" value="${esc(v.s)}" placeholder="ör. 3 Set 12 Tekrar">
+      <label>Not (isteğe bağlı)</label><input name="note" maxlength="80" value="${esc(v.note)}" placeholder="ör. Drop Set">
+      <div class="row" style="margin-top:14px"><button type="button" class="sec" value="cancel">İptal</button><button value="ok">Kaydet</button></div></form>`;
+    let done = false;
+    const finish = val => { if (done) return; done = true; dlg.close(); dlg.remove(); resolve(val); };
+    dlg.querySelector("[value=cancel]").onclick = () => finish(null);
+    dlg.addEventListener("cancel", ev => { ev.preventDefault(); finish(null); });
+    dlg.querySelector("form").onsubmit = ev => { ev.preventDefault(); const f = new FormData(ev.target);
+      finish({ n: String(f.get("n") || "").trim().slice(0, 80), s: String(f.get("s") || "").trim().slice(0, 80), note: String(f.get("note") || "").trim().slice(0, 80) }); };
+    document.body.appendChild(dlg); dlg.showModal();
+    const first = dlg.querySelector("input"); first.focus(); first.select();
+  });
+}
 function gymInfo(n) {
   const g = GYMINFO[String(n).toLowerCase()]; if (!g) return "";
   return `<div class="exinfo"><div><span>🎯 Çalışan kas</span>${esc(g.m)}</div><div><span>✅ Doğru form</span>${esc(g.t)}</div><div><span>⚠️ Sık hata</span>${esc(g.h)}</div></div>`;
@@ -419,8 +440,8 @@ function dailyCard() {
   const base = d.target || g.kcal, wt = weightOn(viewDate);
   const c = document.createElement("canvas"); c.width = 1080; c.height = 1350;
   const x = c.getContext("2d");
-  x.fillStyle = "#16a34a"; x.fillRect(0, 0, 1080, 1350);
-  x.fillStyle = "#fff"; x.font = "bold 64px system-ui"; x.fillText("Günlük Kart", 70, 120);
+  const gr = x.createLinearGradient(0, 0, 1080, 1350); gr.addColorStop(0, "#2d4f41"); gr.addColorStop(1, "#4e7c69"); x.fillStyle = gr; x.fillRect(0, 0, 1080, 1350);
+  x.fillStyle = "#f3f1e8"; x.font = "bold 64px system-ui"; x.fillText("Günlük Kart", 70, 120);
   x.font = "36px system-ui"; x.fillText(parseKey(viewDate).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" }), 70, 175);
   x.font = "bold 150px system-ui"; x.fillText(String(base), 70, 380);
   x.font = "40px system-ui"; x.fillText("kcal günlük hedef", 70, 440);
@@ -567,12 +588,12 @@ function renderWorkout() {
   if ($("#mp-reset")) $("#mp-reset").onclick = () => { if (confirm("Program varsayılan haline dönecek; yaptığın düzenlemeler silinecek. Devam edilsin mi?")) { S.myProgram = JSON.parse(JSON.stringify(DEFAULT_PROGRAM)); save(); renderWorkout(); } };
   if ($("#mp-remove")) $("#mp-remove").onclick = () => { if (confirm("Programın tamamı silinecek. Devam edilsin mi?")) { S.myProgram = null; save(); renderWorkout(); } };
   document.querySelectorAll("[data-mpd]").forEach(b => b.onclick = () => { const [di, ei] = b.dataset.mpd.split(":").map(Number); const e = mp.days[di].ex[ei]; if (!confirm(`"${e.n}" silinsin mi?`)) return; mp.days[di].ex.splice(ei, 1); save(); renderWorkout(); });
-  document.querySelectorAll("[data-mpe]").forEach(b => b.onclick = () => { const [di, ei] = b.dataset.mpe.split(":").map(Number), e = mp.days[di].ex[ei];
-    const n = prompt("Hareket adı:", e.n); if (n === null) return; const st = prompt("Set / tekrar:", e.s); if (st === null) return; const nt = prompt("Not (ör. Drop Set, boş bırakabilirsin):", e.note || ""); if (nt === null) return;
-    Object.assign(e, { n: n.trim().slice(0, 80) || e.n, s: st.trim().slice(0, 80), note: nt.trim().slice(0, 80) }); save(); renderWorkout(); });
-  document.querySelectorAll("[data-mpa]").forEach(b => b.onclick = () => { const di = +b.dataset.mpa;
-    const n = prompt("Hareket adı:"); if (!n || !n.trim()) return; const st = prompt("Set / tekrar (ör. 3 Set 12 Tekrar):", "3 Set 12 Tekrar"); if (st === null) return;
-    mp.days[di].ex.push({ n: n.trim().slice(0, 80), s: st.trim().slice(0, 80), note: "", rest: "45sn" }); save(); renderWorkout(); });
+  document.querySelectorAll("[data-mpe]").forEach(b => b.onclick = async () => { const [di, ei] = b.dataset.mpe.split(":").map(Number), e = mp.days[di].ex[ei];
+    const r = await askExercise("Hareketi düzenle", { n: e.n, s: e.s, note: e.note || "" }); if (!r) return;
+    Object.assign(e, { n: r.n || e.n, s: r.s, note: r.note }); save(); renderWorkout(); });
+  document.querySelectorAll("[data-mpa]").forEach(b => b.onclick = async () => { const di = +b.dataset.mpa;
+    const r = await askExercise("Hareket ekle", { n: "", s: "3 Set 12 Tekrar", note: "" }); if (!r || !r.n) return;
+    mp.days[di].ex.push({ n: r.n, s: r.s, note: r.note, rest: "45sn" }); save(); renderWorkout(); });
   document.querySelectorAll("[data-wdone]").forEach(b => b.onclick = () => {
     const d = day(todayStr()), name = b.dataset.wdone;
     if (d.workout && d.workoutPlan === name) { delete d.workout; delete d.workoutPlan; toast("Antrenman işareti kaldırıldı"); }

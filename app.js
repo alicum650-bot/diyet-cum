@@ -64,12 +64,15 @@ export function calcTargets(p) {
   if (p.goal === "lose") kcal = tdee - 400;
   if (p.goal === "gain") kcal = tdee + 300;
   const floor = p.sex === "m" ? 1500 : 1200; // güvenli alt sınır
-  kcal = Math.round(Math.max(kcal, floor));
+  const auto = Math.round(Math.max(kcal, floor));
+  const mk = Math.round(Number(p.manualKcal));
+  const manual = mk >= 1000 && mk <= 6000;
+  kcal = manual ? mk : auto;
   const protein = Math.round(p.weight * (p.goal === "lose" ? 1.8 : 1.6));
   const fat = Math.round((kcal * 0.27) / 9);
   const carb = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
   const bmi = p.weight / Math.pow(p.height / 100, 2);
-  return { bmr: Math.round(bmr), tdee: Math.round(tdee), kcal, protein, fat, carb, water: Math.round(p.weight * 0.033 * 10) / 10, bmi: +bmi.toFixed(1) };
+  return { bmr: Math.round(bmr), tdee: Math.round(tdee), kcal, auto, manual, protein, fat, carb, water: Math.round(p.weight * 0.033 * 10) / 10, bmi: +bmi.toFixed(1) };
 }
 // Adım -> yakılan kalori (kabaca: 70 kg için adım başına ~0.04 kcal, kiloyla orantılı)
 const stepKcal = (steps, kg) => Math.round(steps * kg * 0.00057);
@@ -852,7 +855,7 @@ function cleanImport(raw) {
   for (const [k, v] of Object.entries(data.days)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v && typeof v === "object") out.days[k] = cleanDay(v);
   const p = data.profile;
   if (p && typeof p === "object" && num(p.age) > 0 && num(p.height) > 0 && num(p.weight) > 0) {
-    out.profile = { sex: p.sex === "f" ? "f" : "m", age: num(p.age), height: num(p.height), weight: num(p.weight), activity: ["1.2", "1.375", "1.55", "1.725"].includes(String(p.activity)) ? String(p.activity) : "1.375", goal: ["lose", "keep", "gain"].includes(p.goal) ? p.goal : "keep" };
+    out.profile = { sex: p.sex === "f" ? "f" : "m", age: num(p.age), height: num(p.height), weight: num(p.weight), activity: ["1.2", "1.375", "1.55", "1.725"].includes(String(p.activity)) ? String(p.activity) : "1.375", goal: ["lose", "keep", "gain"].includes(p.goal) ? p.goal : "keep", ...(num(p.manualKcal) >= 1000 && num(p.manualKcal) <= 6000 ? { manualKcal: Math.round(num(p.manualKcal)) } : {}) };
     out.plan = { ...calcTargets(out.profile), goal: out.profile.goal };
   }
   out.equipment = Array.isArray(data.equipment) ? data.equipment.filter(x => EQUIPMENT.some(e => e.id === x)) : defaults.equipment;
@@ -945,7 +948,7 @@ function renderProfile() {
   const g = S.plan;
   $("#app").innerHTML = `<h1>Profil</h1>
   ${g ? `<div class="card hero"><div class="section-kicker" style="color:var(--hero-accent)">GÜNLÜK HEDEFLERİN</div><div class="macros">${[[g.kcal, "kcal"], [g.protein + " g", "Protein"], [g.carb + " g", "Karbonhidrat"], [g.fat + " g", "Yağ"], [g.water + " L", "Su"], ...(g.bmi ? [[g.bmi, "VKİ"]] : [])].map(([v, l]) => `<div><b>${v}</b>${l}</div>`).join("")}</div>
-  <div class="mu" style="margin-top:12px">Bazal metabolizma ${g.bmr} kcal · günlük harcama ~${g.tdee} kcal. Bu hesaplamalar genel tahmindir, tıbbi tavsiye değildir; sağlık sorunun varsa diyetisyen/doktora danış.</div></div>` : ""}
+  <div class="mu" style="margin-top:12px">${g.manual ? `Kalori hedefi elle ayarlandı (otomatik hesap: ${g.auto} kcal). ` : ""}Bazal metabolizma ${g.bmr} kcal · günlük harcama ~${g.tdee} kcal. Bu hesaplamalar genel tahmindir, tıbbi tavsiye değildir; sağlık sorunun varsa diyetisyen/doktora danış.</div></div>` : ""}
   <div class="card"><details ${S.plan ? "" : "open"}><summary><b>👤 Profil bilgilerim</b><span class="mu"> · düzenle</span></summary>
     <div class="grid2"><div><label>Cinsiyet</label><select id="sex"><option value="m" ${p.sex === "m" ? "selected" : ""}>Erkek</option><option value="f" ${p.sex === "f" ? "selected" : ""}>Kadın</option></select></div>
     <div><label>Yaş</label><input id="age" type="number" value="${p.age}"></div>
@@ -953,6 +956,8 @@ function renderProfile() {
     <div><label>Kilo (kg)</label><input id="weight" type="number" step="0.1" value="${p.weight}"></div></div>
     <label>Aktivite</label><select id="activity">${[["1.2", "Hareketsiz (masa başı)"], ["1.375", "Hafif aktif (haftada 1-3 gün spor)"], ["1.55", "Orta aktif (haftada 3-5 gün)"], ["1.725", "Çok aktif"]].map(([v, l]) => `<option value="${v}" ${String(p.activity) === v ? "selected" : ""}>${l}</option>`).join("")}</select>
     <label>Hedef</label><select id="goal">${[["lose", "Kilo vermek"], ["keep", "Kiloyu korumak"], ["gain", "Kilo almak"]].map(([v, l]) => `<option value="${v}" ${p.goal === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <label>Günlük kalori hedefi <span class="mu">(isteğe bağlı)</span></label><input id="mkcal" type="number" inputmode="numeric" min="1000" max="6000" step="10" value="${p.manualKcal || ""}" placeholder="${g ? g.auto : "Otomatik"} (otomatik hesap)">
+    <div class="mu" style="margin-top:4px">Boş bırakırsan hedef otomatik hesaplanır${g && g.auto ? ` (şu an ${g.auto} kcal)` : ""}. Bir değer yazarsan kalori hedefin o olur; protein, yağ ve karbonhidrat hedefleri buna göre yeniden dağıtılır.</div>
     <button id="sv" style="width:100%;margin-top:14px">Kaydet ve hedefleri güncelle</button><div class="mu" style="margin-top:6px">Haftalık menün ve geçmiş kayıtların silinmez; sadece kalori ve makro hedeflerin yeniden hesaplanır.</div>
   </details></div>
   ${S.customFoods.length ? `<div class="card"><b>💾 Kendi besinlerim</b><div class="mu" style="margin:4px 0 6px">Yazınca önce bunlar bulunur. Değerler 1 porsiyon içindir.</div>${S.customFoods.map((f, i) => `<div class="item"><div>${esc(f.a[0])}<small>${f.k[0]} kcal · P${f.k[1]} K${f.k[2]} Y${f.k[3]}</small></div><button class="del" data-cfdel="${i}">✕</button></div>`).join("")}</div>` : ""}
@@ -1011,9 +1016,11 @@ function renderProfile() {
   $("#impfile").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) importBackup(f, $("#impmode").value); };
   $("#sv").onclick = () => {
     const np = { sex: $("#sex").value, age: +$("#age").value, height: +$("#height").value, weight: +$("#weight").value, activity: $("#activity").value, goal: $("#goal").value };
+    const mk = Math.round(+$("#mkcal").value);
+    if ($("#mkcal").value.trim() !== "") { if (!(mk >= 1000 && mk <= 6000)) return toast("Kalori hedefi 1000–6000 arasında olmalı"); np.manualKcal = mk; }
     if (!np.age || !np.height || !np.weight) return toast("Tüm alanları doldur");
     if (np.age < 18 || np.age > 100 || np.height < 120 || np.height > 230 || np.weight < 30 || np.weight > 300) return toast("Yaş, boy veya kilo değerini kontrol et");
-    S.profile = np; S.plan = { ...calcTargets(np), goal: np.goal }; save(); toast("Hedefler güncellendi"); tab = "today";
+    S.profile = np; S.plan = { ...calcTargets(np), goal: np.goal }; save(); toast(np.manualKcal && np.manualKcal < Math.max(1200, S.plan.bmr) ? "Hedef güncellendi — bazal metabolizmanın altında, dikkatli ol" : "Hedefler güncellendi"); tab = "today";
     document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === "today")); render();
   };
 }

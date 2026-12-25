@@ -3,6 +3,7 @@ import { EQUIPMENT, buildPlan } from "./workouts.js";
 import { EXINFO, GYMINFO } from "./exinfo.js";
 import { DEFAULT_PROGRAM, EXIMG } from "./myprogram.js";
 import { buildReport, fmtCmp } from "./report.js";
+import { FIELDS, CIRC, parseEntry, applyEntry, removeEntry, entryOn, history as bodyHistory, series as bodySeries, inRange, summarize as sumPts, bmi as calcBmi, stat as bodyStat, reminderDue, cleanMeasures, mergeMeasures } from "./body.js";
 import { MENUS, macros, amountText, DAYS, SLOTS, dietOk, autoWeek, dayKcal, shoppingList, menuKcal, ALL_ING, CAT_ORDER, catOf, plainName, fridgeMatches, reviseDay, suggestMenus } from "./menus.js";
 import { cloudStatus, cloudSignIn, cloudSignUp, cloudSignOut, cloudUpload, cloudDownload, cloudKeepLocal, scheduleCloudUpload, cloudResetPassword, cloudRecoveryToken, cloudSetNewPassword } from "./sync.js";
 
@@ -34,11 +35,14 @@ const todayStr = () => dkey(new Date());
 
 // ---------- Durum ----------
 // Veri sürümü: yeni alan/yapı eklendiğinde artır ve migrateState içine dönüşümü yaz. Daha yeni sürümden gelen yedek/bulut verisi reddedilir.
-export const SCHEMA_VERSION = 1;
-const defaults = { schemaVersion: SCHEMA_VERSION, profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true, favorites: [], customFoods: [], myProgram: null, lifts: {}, dislikes: [] };
+export const SCHEMA_VERSION = 2;
+const defaults = { schemaVersion: SCHEMA_VERSION, profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true, favorites: [], customFoods: [], myProgram: null, lifts: {}, dislikes: [], measures: {}, measureReminder: "off" };
 function migrateState(st) {
   // v0 → v1: yalnızca sürüm damgası eklendi (veri yapısı değişmedi)
-  if (!st.schemaVersion || st.schemaVersion < 1) st.schemaVersion = 1;
+  // v1 → v2: vücut ölçüleri (measures) ve ölçüm hatırlatması eklendi; mevcut kayıtlara dokunulmaz
+  if (!st.measures || typeof st.measures !== "object") st.measures = {};
+  if (!["off", "weekly", "biweekly", "monthly"].includes(st.measureReminder)) st.measureReminder = "off";
+  if (!st.schemaVersion || st.schemaVersion < 2) st.schemaVersion = 2;
   return st;
 }
 let S = (() => {
@@ -259,6 +263,7 @@ function renderToday() {
     <div style="text-align:center;min-width:0"><h1>${dayLabel(viewDate)} · ${parseKey(viewDate).toLocaleDateString("tr-TR", { day: "numeric", month: "long" })}</h1>${isToday ? "" : `<button class="del" id="todayd" style="color:var(--g)">Bugüne dön</button>`}</div>
     <button class="sec" id="nextd" aria-label="Sonraki gün" ${isToday ? "disabled" : ""}>›</button></div>
   ${backupNudge()}
+  ${measureNudge()}
   <div class="card hero" id="profilecard">
     <div class="hero-main">
       <div class="ring cal">${ringSvg(138, 13, pct, left < 0 ? "var(--hero-accent)" : "var(--hero-ink)", "var(--hero-track)")}<div class="rc"><b>${left < 0 ? "+" + Math.abs(left) : left}</b><span>${left < 0 ? "kcal aştın" : "kcal kaldı"}</span></div></div>
@@ -369,6 +374,7 @@ function renderToday() {
     if (viewDate === todayStr()) { S.profile.weight = v; S.plan = { ...S.plan, ...calcTargets(S.profile), goal: S.profile.goal }; toast("Kilo kaydedildi, hedefler güncellendi"); } else toast("Kilo kaydedildi");
     save(); renderToday();
   };
+  bindNudge();
   $("#shot").onclick = dailyCard;
   $("#prevd").onclick = () => goDay(shiftKey(viewDate, -1));
   $("#nextd").onclick = () => goDay(shiftKey(viewDate, 1));
@@ -868,8 +874,121 @@ function weightChart(pts) {
     ${line}${maLine}${pts.map(p => `<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.w).toFixed(1)}" r="3.5" fill="var(--g)"/>`).join("")}
     <text x="${X(t0)}" y="${H - 6}" font-size="11" text-anchor="${pts.length > 1 ? "start" : "middle"}" fill="currentColor">${fmt(t0)}</text>${pts.length > 1 ? `<text x="${X(t1)}" y="${H - 6}" font-size="11" text-anchor="end" fill="currentColor">${fmt(t1)}</text>` : ""}</svg>`;
 }
+// ---------- Vücut ölçüleri (Paket 4) ----------
+const bodyUI = { range: "3m" };
+const fmtDec = (v, dec = 1) => v == null ? "—" : v.toLocaleString("tr-TR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+const fmtChg = (v, unit) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + fmtDec(Math.abs(v)) + " " + unit;
+const longDate = k => parseKey(k).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
+function lineChart(points, f) {
+  const W = 320, H = 140, pl = 38, pr = 10, pt = 12, pb = 24;
+  const ys = points.map(p => p.v), lo0 = Math.min(...ys), hi0 = Math.max(...ys), pad = hi0 === lo0 ? 1 : (hi0 - lo0) * 0.15;
+  const lo = Math.floor((lo0 - pad) * 2) / 2, hi = Math.ceil((hi0 + pad) * 2) / 2;
+  const ts = points.map(p => parseKey(p.k).getTime()), t0 = ts[0], t1 = ts[ts.length - 1];
+  const X = t => pl + (t1 === t0 ? (W - pl - pr) / 2 : ((t - t0) / (t1 - t0)) * (W - pl - pr));
+  const Y = v => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb);
+  const pts = points.map((p, i) => `${X(ts[i]).toFixed(1)},${Y(p.v).toFixed(1)}`);
+  const lab = t => new Date(t).toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${f.label} grafiği, ${points.length} ölçüm" style="display:block;color:var(--mu)">
+    <line x1="${pl}" x2="${W - pr}" y1="${Y(lo)}" y2="${Y(lo)}" stroke="var(--bd)"/><line x1="${pl}" x2="${W - pr}" y1="${Y(hi)}" y2="${Y(hi)}" stroke="var(--bd)"/>
+    <text x="${pl - 5}" y="${Y(hi) + 4}" font-size="11" text-anchor="end" fill="currentColor">${fmtDec(hi, hi % 1 ? 1 : 0)}</text><text x="${pl - 5}" y="${Y(lo) + 4}" font-size="11" text-anchor="end" fill="currentColor">${fmtDec(lo, lo % 1 ? 1 : 0)}</text>
+    ${points.length > 1 ? `<polyline fill="none" stroke="var(--g)" stroke-width="2.5" stroke-linejoin="round" points="${pts.join(" ")}"/>` : ""}
+    ${points.map((p, i) => `<circle cx="${X(ts[i]).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="3.5" fill="var(--g)"/>`).join("")}
+    <text x="${X(t0)}" y="${H - 6}" font-size="11" text-anchor="${points.length > 1 ? "start" : "middle"}" fill="currentColor">${lab(t0)}</text>${points.length > 1 ? `<text x="${X(t1)}" y="${H - 6}" font-size="11" text-anchor="end" fill="currentColor">${lab(t1)}</text>` : ""}</svg>`;
+}
+function bmiLine() {
+  const p = S.profile || {}, w = bodySeries(S, "weight").slice(-1)[0], b = calcBmi(w ? w.v : null, p.height, p.age);
+  if (!b.ok) return `<div class="mu" style="margin-top:8px">${b.reason === "adult" ? "Beden kitle indeksi yalnızca yetişkinler için hesaplanır." : "Beden kitle indeksi için Profil sekmesinde boyunu gir ve en az bir kilo kaydı ekle."}</div>`;
+  return `<div style="margin-top:10px"><b>BKİ: ${fmtDec(b.value)}</b> <span class="mu">(kg ÷ boy² (m))</span><div class="mu" style="margin-top:4px">Hesapta kullanılan boy: ${b.height} cm, son kilo: ${fmtDec(b.weight)} kg. BKİ tek başına bir sağlık değerlendirmesi değildir; kas oranı ve vücut yapısını göstermez.</div></div>`;
+}
+function renderBody() {
+  const st = bodyStat(S), hist = bodyHistory(S), rng = bodyUI.range;
+  const rows = FIELDS.map(f => { const all = bodySeries(S, f.id), pts = inRange(all, rng, todayStr()); return { f, all, pts, s: sumPts(pts) }; });
+  const wAll = sumPts(bodySeries(S, "weight"));
+  const empty = !st.days;
+  const hasH = !!(S.profile && S.profile.height);
+  return `
+  <div class="card"><div class="row sp"><b>📏 Vücut ölçüleri</b><button id="bm-add" style="min-height:44px">+ Ölçüm ekle</button></div>
+    ${empty ? `<div class="note" style="margin-top:10px">Henüz ölçüm kaydı yok. Kilo ve bel, karın, göğüs, kalça, kol, bacak çevrelerini istediğin kadarını girebilirsin; hepsi isteğe bağlı.</div>` : `
+    <div class="macros" style="margin-top:10px"><div><b>${st.days}</b>Ölçüm günü</div><div><b>${shortDate(st.first)}</b>İlk ölçüm</div><div><b>${shortDate(st.last)}</b>Son ölçüm</div></div>
+    ${wAll.count > 1 ? `<div class="mu" style="margin-top:8px">Kilo: ${fmtDec(wAll.first.v)} → ${fmtDec(wAll.last.v)} kg · toplam değişim ${fmtChg(wAll.change, "kg")}</div>` : ""}
+    ${bmiLine()}`}
+    <div class="mu" style="margin-top:8px">Boy ${hasH ? S.profile.height + " cm (Profil sekmesinden değişir)" : "kayıtlı değil, Profil sekmesinden girebilirsin"}.</div></div>
+  ${empty ? "" : `<div class="chips" role="group" aria-label="Zaman aralığı" style="margin:4px 0 12px">${[["1m", "1 ay"], ["3m", "3 ay"], ["6m", "6 ay"], ["all", "Tümü"]].map(([v, l]) => `<button class="chip ${rng === v ? "on" : ""}" data-brange="${v}" aria-pressed="${rng === v}">${l}</button>`).join("")}</div>
+  ${rows.map(({ f, all, pts, s }) => `<div class="card"><div class="row sp"><b>${f.label}</b><span class="mu">${s.count} ölçüm</span></div>
+    ${!all.length ? `<div class="mu" style="margin-top:6px">Bu ölçü için henüz kayıt yok.</div>` : !pts.length ? `<div class="mu" style="margin-top:6px">Seçili aralıkta ölçüm yok. Son kayıt: ${fmtDec(all[all.length - 1].v)} ${f.unit} (${shortDate(all[all.length - 1].k)}). Aralığı genişletebilirsin.</div>` : `
+    <div style="margin-top:8px">${lineChart(pts, f)}</div>
+    <div class="macros" style="margin-top:8px"><div><b>${fmtDec(s.first.v)} ${f.unit}</b>İlk · ${shortDate(s.first.k)}</div><div><b>${fmtDec(s.last.v)} ${f.unit}</b>Son · ${shortDate(s.last.k)}</div><div><b>${s.change == null ? "—" : fmtChg(s.change, f.unit)}</b>Değişim</div></div>
+    ${s.count < 2 ? `<div class="mu" style="margin-top:6px">Değişim için en az iki ölçüm gerekir.</div>` : ""}`}</div>`).join("")}
+  <div class="card"><b>🗂 Ölçüm geçmişi</b>
+    ${hist.map(e => `<div class="item"><div>${longDate(e.date)}<small>${FIELDS.filter(f => e[f.id] != null).map(f => `${f.label} ${fmtDec(e[f.id])} ${f.unit}`).join(" · ")}${e.note ? `<br>Not: ${esc(e.note)}` : ""}${e.createdAt ? `<br>Eklendi ${new Date(e.createdAt).toLocaleDateString("tr-TR")}${e.updatedAt && e.updatedAt !== e.createdAt ? ` · güncellendi ${new Date(e.updatedAt).toLocaleDateString("tr-TR")}` : ""}` : ""}</small></div>
+      <div class="row" style="gap:6px"><button class="sec" data-bedit="${e.date}" aria-label="${longDate(e.date)} ölçümünü düzenle">Düzenle</button><button class="sec" data-bdel="${e.date}" aria-label="${longDate(e.date)} ölçümünü sil">Sil</button></div></div>`).join("")}</div>`}`;
+}
+function bindBody() {
+  if ($("#bm-add")) $("#bm-add").onclick = () => openMeasureForm(todayStr());
+  document.querySelectorAll("[data-brange]").forEach(b => b.onclick = () => { bodyUI.range = b.dataset.brange; renderProgress(); });
+  document.querySelectorAll("[data-bedit]").forEach(b => b.onclick = () => openMeasureForm(b.dataset.bedit));
+  document.querySelectorAll("[data-bdel]").forEach(b => b.onclick = async () => {
+    const k = b.dataset.bdel;
+    if (!await confirmDlg("Ölçümü sil", `${longDate(k)} tarihli ölçüm kaydı silinecek (o günün kilosu dahil). Emin misin?`, "Sil")) return;
+    removeEntry(S, k); pruneEmpty(); save(); toast("Ölçüm silindi"); renderProgress();
+  });
+}
+function confirmDlg(title, msg, okLabel) {
+  return new Promise(resolve => {
+    const dlg = document.createElement("dialog"); dlg.className = "dlg";
+    dlg.innerHTML = `<form method="dialog"><h3>${esc(title)}</h3><div class="mu">${esc(msg)}</div><div class="row" style="margin-top:14px"><button type="button" class="sec" id="cd-no">Vazgeç</button><button id="cd-ok">${esc(okLabel)}</button></div></form>`;
+    let done = false; const fin = v => { if (done) return; done = true; dlg.close(); dlg.remove(); resolve(v); };
+    dlg.querySelector("#cd-no").onclick = () => fin(false);
+    dlg.addEventListener("cancel", ev => { ev.preventDefault(); fin(false); });
+    dlg.querySelector("form").onsubmit = ev => { ev.preventDefault(); fin(true); };
+    document.body.appendChild(dlg); dlg.showModal(); dlg.querySelector("#cd-no").focus();
+  });
+}
+function openMeasureForm(date) {
+  const dlg = document.createElement("dialog"); dlg.className = "dlg"; dlg.id = "bm-dlg";
+  dlg.innerHTML = `<form method="dialog" novalidate><h3>Ölçüm ekle</h3>
+    <label for="bm-date">Tarih</label><input id="bm-date" name="date" type="date" max="${todayStr()}" value="${date}" required>
+    <div id="bm-info" class="mu" style="margin-top:6px"></div>
+    <div class="bm-grid">${FIELDS.map(f => `<div><label for="bm-${f.id}">${f.label} (${f.unit})</label><input id="bm-${f.id}" name="${f.id}" type="text" inputmode="decimal" autocomplete="off" placeholder="isteğe bağlı"></div>`).join("")}</div>
+    <label for="bm-note">Not (isteğe bağlı)</label><input id="bm-note" name="note" maxlength="200" placeholder="ör. sabah aç karnına">
+    <div id="bm-err" class="note" role="alert" style="display:none;margin-top:10px"></div>
+    <div class="row" style="margin-top:14px"><button type="button" class="sec" id="bm-cancel">İptal</button><button id="bm-save">Kaydet</button></div></form>`;
+  const q = s => dlg.querySelector(s);
+  const fill = () => {
+    const k = q("#bm-date").value, e = /^\d{4}-\d{2}-\d{2}$/.test(k) ? entryOn(S, k) : null;
+    for (const f of FIELDS) q("#bm-" + f.id).value = e && e[f.id] != null ? String(e[f.id]).replace(".", ",") : "";
+    q("#bm-note").value = e ? e.note : "";
+    q("#bm-info").textContent = e ? "Bu tarihte kayıt var; kaydedersen güncellenir (yeni kayıt açılmaz)." : "";
+    q("h3").textContent = e ? "Ölçümü düzenle" : "Ölçüm ekle";
+  };
+  let done = false; const fin = () => { if (done) return; done = true; dlg.close(); dlg.remove(); };
+  q("#bm-cancel").onclick = fin; dlg.addEventListener("cancel", ev => { ev.preventDefault(); fin(); });
+  q("#bm-date").onchange = fill;
+  q("form").onsubmit = ev => {
+    ev.preventDefault();
+    const raw = Object.fromEntries(new FormData(ev.target).entries());
+    const r = parseEntry(raw), err = q("#bm-err");
+    if (!r.errors.length && raw.date > todayStr()) r.errors.push("Gelecek bir tarih seçilemez");
+    if (r.errors.length) { err.style.display = ""; err.textContent = r.errors.join(" · "); return; }
+    const res = applyEntry(S, raw.date, r.values, r.note, new Date().toISOString());
+    if (r.values.weight != null && raw.date === todayStr() && S.profile) { S.profile.weight = r.values.weight; S.plan = { ...S.plan, ...calcTargets(S.profile), goal: S.profile.goal }; }
+    save(); fin(); toast(res.replaced ? "Ölçüm güncellendi" : "Ölçüm kaydedildi");
+    if (tab === "progress") renderProgress(); else if (tab === "today") renderToday();
+  };
+  document.body.appendChild(dlg); fill(); dlg.showModal(); q("#bm-weight").focus();
+}
+function measureNudge() {
+  const due = reminderDue(S, todayStr()); if (!due) return "";
+  try { if (localStorage.getItem("diyetim-olcum-ertele") === todayStr()) return ""; } catch (e) {}
+  return `<div class="note" id="bm-nudge" style="margin:0 0 12px"><b>📏 Ölçüm zamanı</b><div style="margin-top:4px">${due.daysSince == null ? "Henüz vücut ölçüsü kaydetmedin." : `Son ölçümünün üzerinden ${due.daysSince} gün geçti.`}</div>
+    <div class="row" style="margin-top:8px"><button id="bm-nudge-go">Ölçüm ekle</button><button class="sec" id="bm-nudge-later">Bugün hatırlatma</button></div></div>`;
+}
+function bindNudge() {
+  if ($("#bm-nudge-go")) $("#bm-nudge-go").onclick = () => openMeasureForm(todayStr());
+  if ($("#bm-nudge-later")) $("#bm-nudge-later").onclick = () => { try { localStorage.setItem("diyetim-olcum-ertele", todayStr()); } catch (e) {} renderToday(); };
+}
 // Dönem: son n gün ve ondan önceki n gün karşılaştırılır
-let prog = { n: 7, show: 14 };
+let prog = { n: 7, show: 14, view: "dev" };
 const windowRows = (n, off) => { const rows = []; for (let i = n - 1 + off; i >= off; i--) { const k = shiftKey(todayStr(), -i); rows.push({ k, d: S.days[k] }); } return rows; };
 const avgOf = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const tgOf = d => (d && d.target) || S.plan.kcal;
@@ -953,7 +1072,9 @@ function renderProgress() {
   }
   const list = cur.slice().reverse().filter(r => hasData(r.d));
   const shown = list.slice(0, prog.show);
-  $("#app").innerHTML = `<h1>İlerleme</h1>
+  const viewSw = `<div class="chips" role="group" aria-label="İlerleme görünümü" style="margin-bottom:12px">${[["dev", "Gelişim"], ["body", "Vücut ölçüleri"]].map(([v, l]) => `<button class="chip ${prog.view === v ? "on" : ""}" data-pview="${v}" aria-pressed="${prog.view === v}">${l}</button>`).join("")}</div>`;
+  if (prog.view === "body") { $("#app").innerHTML = `<h1>İlerleme</h1>${viewSw}${renderBody()}`; document.querySelectorAll("[data-pview]").forEach(b => b.onclick = () => { prog.view = b.dataset.pview; renderProgress(); }); bindBody(); return; }
+  $("#app").innerHTML = `<h1>İlerleme</h1>${viewSw}
   <div class="chips" style="margin-bottom:12px">${[[7, "7 gün"], [30, "30 gün"], [90, "90 gün"]].map(([v, l]) => `<button class="chip ${n === v ? "on" : ""}" data-pn="${v}">${l}</button>`).join("")}</div>
   ${any ? "" : `<div class="note">Henüz kayıt yok. Bugün sekmesinde yediklerini girdikçe burada haftalık ve aylık ilerlemeni göreceksin.</div>`}
   <div class="card"><div class="row sp"><b>🍽 Kalori</b><span class="mu">${streak() ? `🔥 ${streak()} gün üst üste kayıt` : ""}</span></div>
@@ -976,6 +1097,7 @@ function renderProgress() {
   ${list.length ? `<div class="card"><b>🗓 Günler</b><div class="mu">Bir güne dokunarak o günü aç, görüntüle veya düzenle.</div>
     ${shown.map(r => { const d = r.d, t = dayTotals(d); return `<div class="item" data-goday="${r.k}" style="cursor:pointer"><div>${dayLabel(r.k)} · ${shortDate(r.k)}<small>${isLogged(d) ? Math.round(t.kcal) + " kcal" : "yemek kaydı yok"}${d.steps ? " · " + d.steps + " adım" : ""}${d.water ? " · " + (d.water * 0.25).toFixed(1) + " L" : ""}</small></div><div>${d.weight ? d.weight + " kg " : ""}›</div></div>`; }).join("")}
     ${list.length > shown.length ? `<button class="sec" id="more" style="width:100%;margin-top:8px">Daha fazla göster (${list.length - shown.length})</button>` : ""}</div>` : ""}`;
+  document.querySelectorAll("[data-pview]").forEach(b => b.onclick = () => { prog.view = b.dataset.pview; renderProgress(); });
   document.querySelectorAll("[data-rmode]").forEach(b => b.onclick = () => { rep.mode = b.dataset.rmode; rep.off = 0; renderProgress(); });
   document.querySelectorAll("[data-roff]").forEach(b => b.onclick = () => { rep.off = Math.min(0, rep.off + +b.dataset.roff); renderProgress(); });
   if ($("#rpdf")) $("#rpdf").onclick = async () => {
@@ -1032,6 +1154,8 @@ function cleanImport(raw) {
   out.supps = Array.isArray(data.supps) ? data.supps.filter(x => x && x.name && /^\d{2}:\d{2}$/.test(String(x.time))).map(x => ({ id: String(x.id || "s" + Math.random().toString(36).slice(2)).slice(0, 40), name: String(x.name).slice(0, 60), time: String(x.time) })) : [];
   if (Number(data.schemaVersion) > SCHEMA_VERSION) throw new Error("Bu veri daha yeni bir uygulama sürümünden; önce uygulamayı güncelle");
   out.schemaVersion = SCHEMA_VERSION;
+  out.measures = cleanMeasures(data.measures);
+  out.measureReminder = ["weekly", "biweekly", "monthly"].includes(data.measureReminder) ? data.measureReminder : "off";
   out.dislikes = Array.isArray(data.dislikes) ? data.dislikes.filter(x => typeof x === "string").map(x => x.slice(0, 40).toLocaleLowerCase("tr")).slice(0, 30) : [];
   out.fridge = Array.isArray(data.fridge) ? data.fridge.filter(x => ALL_ING.includes(x)) : [];
   if (Array.isArray(data.week) && data.week.length === 7) {
@@ -1058,7 +1182,8 @@ function applyImport(inc, mode) {
     const lifts = { ...(inc.lifts || {}) };
     for (const [k, v] of Object.entries(S.lifts || {})) { const m = new Map((lifts[k] || []).map(x => [x.d, x])); v.forEach(x => m.set(x.d, x)); lifts[k] = [...m.values()].sort((a, b) => a.d.localeCompare(b.d)).slice(-20); }
     const dislikes = [...new Set([...(S.dislikes || []), ...(inc.dislikes || [])])].slice(0, 30);
-    S = { ...base, lifts, dislikes, myProgram, days, supps, favorites: favorites.slice(0, 40), customFoods: customFoods.slice(0, 100), lastBackup: S.lastBackup };
+    const measures = mergeMeasures(S.measures || {}, inc.measures || {});
+    S = { ...base, lifts, dislikes, measures, measureReminder: S.measureReminder || inc.measureReminder || "off", myProgram, days, supps, favorites: favorites.slice(0, 40), customFoods: customFoods.slice(0, 100), lastBackup: S.lastBackup };
   }
   pruneEmpty(); save(); viewDate = todayStr();
 }
@@ -1140,6 +1265,8 @@ function renderProfile() {
   </details></div>
   ${S.customFoods.length ? `<div class="card"><b>💾 Kendi besinlerim</b><div class="mu" style="margin:4px 0 6px">Yazınca önce bunlar bulunur. Değerler 1 porsiyon içindir.</div>${S.customFoods.map((f, i) => `<div class="item"><div>${esc(f.a[0])}<small>${f.k[0]} kcal · P${f.k[1]} K${f.k[2]} Y${f.k[3]}</small></div><button class="del" data-cfdel="${i}">✕</button></div>`).join("")}</div>` : ""}
   <h2 class="grp">Uygulama</h2>
+  <div class="card"><b>Ölçüm hatırlatması</b><div class="mu" style="margin:4px 0 8px">Vücut ölçüsü girme zamanı geldiğinde Bugün sekmesinde uygulama içi bir hatırlatma görünür. Bildirim gönderilmez.</div>
+    <div class="chips" role="group" aria-label="Ölçüm hatırlatma sıklığı">${[["off", "Kapalı"], ["weekly", "Haftalık"], ["biweekly", "15 günlük"], ["monthly", "Aylık"]].map(([v, l]) => `<button class="chip ${(S.measureReminder || "off") === v ? "on" : ""}" data-mrem="${v}" aria-pressed="${(S.measureReminder || "off") === v}">${l}</button>`).join("")}</div></div>
   <div class="card"><b>Görünüm</b><div class="mu" style="margin:4px 0 8px">Tema tercihin bu cihazda saklanır; verilerine dokunmaz.</div>
     <div class="chips" role="group" aria-label="Tema seçimi">${[["system", "Sistem"], ["light", "Açık"], ["dark", "Koyu"]].map(([v, l]) => `<button class="chip ${getTheme() === v ? "on" : ""}" data-theme-set="${v}" aria-pressed="${getTheme() === v}">${l}</button>`).join("")}</div></div>
   <h2 class="grp">Hesap ve senkronizasyon</h2>
@@ -1169,6 +1296,7 @@ function renderProfile() {
   document.querySelectorAll("[data-cfdel]").forEach(el => el.onclick = () => { S.customFoods.splice(+el.dataset.cfdel, 1); save(); renderProfile(); });
   refreshCloudPanel();
   $("#cloud-login").onclick = async () => { try { await cloudSignIn($("#cloud-email").value.trim(), $("#cloud-password").value); toast("Bulut hesabına giriş yapıldı"); refreshCloudPanel(); } catch (e) { toast(e.message || "Giriş yapılamadı"); } };
+  document.querySelectorAll("[data-mrem]").forEach(b => b.onclick = () => { S.measureReminder = b.dataset.mrem; save(); renderProfile(); });
   document.querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => {
     applyTheme(b.dataset.themeSet);
     document.querySelectorAll("[data-theme-set]").forEach(x => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });

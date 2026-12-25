@@ -325,3 +325,7 @@ dialog.dlg input{width:100%;min-height:46px;margin-top:4px}dialog.dlg .row>butto
 .mrow .bar{display:block;height:8px;border-radius:99px;background:var(--surface-2);overflow:hidden}.mrow .bar u{display:block;height:100%;background:var(--brand-2);border-radius:99px}
 @media print{#tabs,#sync-banner,#rest-bar,button{display:none!important}body{background:#fff}.card{break-inside:avoid;box-shadow:none}}
 .item>div:only-child{white-space:normal;flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+/* Paket 4: vücut ölçüleri */
+.bm-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.bm-grid input{min-width:0}
+dialog#bm-dlg{max-height:90vh;overflow:auto}
+@media(max-width:340px){.bm-grid{grid-template-columns:1fr}}

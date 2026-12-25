@@ -99,3 +99,21 @@ test("hiç veri yok: çökmez, yorum üretmez", () => {
   const r = buildReport({ days: {}, plan }, "month", 0, TODAY);
   assert.equal(r.cur.logged, 0); assert.equal(r.cur.avg.kcal, null); assert.deepEqual(r.comments, []);
 });
+
+test("vücut ölçüleri: dönemdeki gerçek kayıtlar rapora girer, yoksa mesaj çıkar", () => {
+  const none = buildReport({ days: {}, plan, measures: {} }, "week", 0, TODAY);
+  assert.equal(none.body.any, false);
+  assert.ok(none.notes.includes("Bu dönemde ölçüm kaydı bulunmuyor."));
+  const w = r => r.range;
+  const rg = w(none);
+  const k1 = rg.start, k2 = TODAY;
+  const d2 = { [k1]: { meals: { kahvalti: [], ogle: [], aksam: [], ara: [] }, water: 0, weight: 80, steps: 0 }, [k2]: { meals: { kahvalti: [], ogle: [], aksam: [], ara: [] }, water: 0, weight: 79.2, steps: 0 } };
+  const m = { [k1]: { waist: 90, belly: 95 }, [k2]: { waist: 88.5 }, "2000-01-01": { waist: 120 } };
+  const r = buildReport({ days: d2, plan, measures: m }, "week", 0, TODAY);
+  assert.equal(r.body.any, true);
+  assert.equal(r.body.fields.weight.change, -0.8);
+  assert.equal(r.body.fields.waist.change, -1.5);
+  assert.equal(r.body.fields.waist.count, 2);
+  assert.equal(r.body.fields.belly.change, null);
+  assert.ok(!r.notes.includes("Bu dönemde ölçüm kaydı bulunmuyor."));
+});

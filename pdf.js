@@ -1,6 +1,7 @@
 // Rapor PDF'i: sayfalar tarayıcıda canvas ile çizilir (Türkçe karakterler sistem yazı tipiyle sorunsuz),
 // JPEG olarak küçük bir PDF yazıcısıyla paketlenir. Harici kütüphane yok. A4, dikey.
 import { fmtCmp } from "./report.js";
+import { bmi as calcBmi } from "./body.js";
 
 const W = 1240, H = 1754, M = 60, INK = "#242b29", MUTED = "#5a665f", BRAND = "#244b3d", SAGE = "#b6c7a8", SAND = "#d9a66f", LINE = "#e1dccd", SOFT = "#f4f1e8";
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
@@ -44,7 +45,8 @@ function line(x, pts, px, py, w, h) {
   T(x, pts[0].label, 20, py + h + 30, { col: MUTED, xx: px }); T(x, pts[pts.length - 1].label, 20, py + h + 30, { col: MUTED, xx: px + w, al: "right" });
 }
 
-export function renderReportPages(r) {
+export function renderReportPages(r, profile) {
+  const total = r.body && r.body.any ? 3 : 2;
   const c = r.cur, cm = r.cmp || {}, wk = r.mode === "week", pn = wk ? "geçen hafta" : "geçen ay", out = [];
   const cmpS = (k, d = 0, u = "") => cm[k] ? `${pn}: ${fmtCmp(cm[k], d, u)}` : "";
   // ---- Sayfa 1
@@ -69,7 +71,7 @@ export function renderReportPages(r) {
   const wp = c.weight.points.map(p => ({ t: Date.parse(p.k + "T00:00:00Z"), w: p.w, label: dl(p.k) }));
   if (wp.length >= 2) { line(x, wp, M + 60, y, W - 2 * M - 70, 220); y += 280; T(x, `${nf(c.weight.first.w, 1)} kg (${dl(c.weight.first.k)}) → ${nf(c.weight.last.w, 1)} kg (${dl(c.weight.last.k)}) · fark ${c.weight.change > 0 ? "+" : ""}${nf(c.weight.change, 1)} kg · ${c.weight.count} ölçüm`, 26, y, { w: "bold" }); }
   else T(x, wp.length === 1 ? "Bu dönemde yalnızca 1 kilo kaydı var; değişim hesaplanamadı." : "Bu dönemde kilo kaydı yok.", 26, y + 20, { col: MUTED });
-  T(x, "Diyetim · Sayfa 1/2", 20, H - 40, { col: MUTED, al: "center", xx: W / 2 });
+  T(x, `Diyetim · Sayfa 1/${total}`, 20, H - 40, { col: MUTED, al: "center", xx: W / 2 });
   out.push(c1);
   // ---- Sayfa 2
   ({ c: c1, x } = page()); out.push(c1); y = 80;
@@ -92,8 +94,46 @@ export function renderReportPages(r) {
   else { T(x, "Yorum üretmek için yeterli veri yok.", 26, y, { col: MUTED }); y += 50; }
   y += 10; r.notes.forEach(n => { y = wrap(x, n, 22, y, W - 2 * M, 32, { col: MUTED }); });
   T(x, "Bu rapor yalnızca girdiğin kayıtlardan hesaplanmıştır; genel bilgidir, tıbbi tavsiye değildir.", 20, H - 76, { col: MUTED, al: "center", xx: W / 2 });
-  T(x, "Diyetim · Sayfa 2/2", 20, H - 40, { col: MUTED, al: "center", xx: W / 2 });
+  T(x, `Diyetim · Sayfa 2/${total}`, 20, H - 40, { col: MUTED, al: "center", xx: W / 2 });
+  if (total === 3) out.push(bodyPage(r, profile, total));
   return out;
+}
+
+// ---- Sayfa 3: vücut ölçüleri (yalnızca dönemde gerçek kayıt varsa). Değişimler iyi/kötü diye yorumlanmaz.
+function bodyPage(r, profile, total) {
+  const { c, x } = page(), wk = r.mode === "week", b = r.body, bp = r.bodyPrev, f = b.fields;
+  let y = 80;
+  T(x, "Diyetim", 44, y, { w: "bold", col: BRAND }); T(x, `${wk ? "Haftalık" : "Aylık"} rapor · ${r.range.label}`, 26, y, { col: MUTED, al: "right", xx: W - M }); y += 40;
+  y = section(x, "Vücut ölçüleri", y + 20);
+  T(x, `Dönemde ölçüm yapılan gün: ${b.days}`, 24, y - 6, { col: MUTED }); y += 30;
+  const cols = [M, 330, 520, 710, 920], head = wk ? ["Ölçü", "İlk", "Son", "Değişim", "Ölçüm sayısı"] : ["Ölçü", "İlk", "Son", "Değişim", "Önceki dönem değişimi"];
+  rr(x, M, y - 30, W - 2 * M, 46, 12, SOFT);
+  head.forEach((h, i) => T(x, h, 20, y, { w: "bold", col: BRAND, xx: cols[i] }));
+  y += 44;
+  const ids = Object.keys(f);
+  ids.forEach(id => {
+    const q = f[id], pv = bp && bp.fields[id];
+    T(x, q.label, 24, y, { xx: cols[0] });
+    T(x, `${nf(q.first.v, 1)} ${q.unit} · ${dl(q.first.k)}`.replace(" · ", "\u00A0"), 20, y, { xx: cols[1] });
+    T(x, `${nf(q.last.v, 1)} ${q.unit} · ${dl(q.last.k)}`.replace(" · ", "\u00A0"), 20, y, { xx: cols[2] });
+    T(x, q.change == null ? "tek ölçüm" : `${q.change > 0 ? "+" : q.change < 0 ? "−" : ""}${nf(Math.abs(q.change), 1)} ${q.unit}`, 24, y, { w: "bold", xx: cols[3] });
+    T(x, wk ? String(q.count) : (pv && pv.change != null ? `${pv.change > 0 ? "+" : pv.change < 0 ? "−" : ""}${nf(Math.abs(pv.change), 1)} ${pv.unit}` : "veri yok"), 22, y, { col: MUTED, xx: cols[4] });
+    x.fillStyle = LINE; x.fillRect(M, y + 14, W - 2 * M, 1); y += 46;
+  });
+  y += 10;
+  const ch = (id, title) => {
+    y = section(x, title, y + 10); const q = f[id];
+    if (q && q.pts.length >= 2) { line(x, q.pts.map(p => ({ t: Date.parse(p.k + "T00:00:00Z"), w: p.v, label: dl(p.k) })), M + 60, y, W - 2 * M - 70, 170); y += 230; }
+    else { T(x, q ? "Grafik için bu dönemde en az iki ölçüm gerekir." : "Bu dönemde bu ölçü için kayıt yok.", 24, y + 10, { col: MUTED }); y += 60; }
+  };
+  ch("weight", "Kilo grafiği (kg)"); ch("waist", "Bel çevresi grafiği (cm)"); ch("belly", "Karın çevresi grafiği (cm)");
+  y = section(x, "Beden kitle indeksi (BKİ)", y + 10);
+  const p = profile || {}, bm = f.weight ? calcBmi(f.weight.last.v, p.height, p.age) : { ok: false, reason: "missing" };
+  if (bm.ok) y = wrap(x, `BKİ ${nf(bm.value, 1)} (son kilo ${nf(bm.weight, 1)} kg, profildeki boy ${bm.height} cm). BKİ tek başına bir sağlık değerlendirmesi değildir; yetişkinler için genel bir göstergedir.`, 24, y + 10, W - 2 * M, 34);
+  else T(x, bm.reason === "adult" ? "BKİ yalnızca yetişkinler için hesaplanır." : "BKİ için dönemde kilo kaydı ve profilde boy bilgisi gerekir.", 24, y + 10, { col: MUTED });
+  T(x, "Bu rapor yalnızca girdiğin kayıtlardan hesaplanmıştır; genel bilgidir, tıbbi tavsiye değildir.", 20, H - 76, { col: MUTED, al: "center", xx: W / 2 });
+  T(x, `Diyetim · Sayfa 3/${total}`, 20, H - 40, { col: MUTED, al: "center", xx: W / 2 });
+  return c;
 }
 
 // ---- Küçük PDF yazıcısı: her sayfa tam boy JPEG (A4 = 595.28 x 841.89 pt)
@@ -117,8 +157,8 @@ export function makePDF(jpegs, w = W, h = H) {
   const out = new Uint8Array(len); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out;
 }
 
-export function downloadReportPDF(report) {
-  const jpegs = renderReportPages(report).map(c => { const b = atob(c.toDataURL("image/jpeg", 0.9).split(",")[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; });
+export function downloadReportPDF(report, profile) {
+  const jpegs = renderReportPages(report, profile).map(c => { const b = atob(c.toDataURL("image/jpeg", 0.9).split(",")[1]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; });
   const blob = new Blob([makePDF(jpegs)], { type: "application/pdf" }), url = URL.createObjectURL(blob), a = document.createElement("a");
   a.href = url; a.download = `diyetim-${report.mode === "week" ? "haftalik" : "aylik"}-rapor-${report.range.start}.pdf`; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);

@@ -71,7 +71,22 @@ const cmpOf = (cur, prev) => {
   return { cur, prev, abs, pct, dir: Math.abs(abs) < 1e-9 ? "same" : abs > 0 ? "up" : "down" };
 };
 
-export function buildReport({ days = {}, plan, lifts = {} }, mode, offset, today, targetOf = d => (d && d.target) || plan.kcal) {
+// Vücut ölçüleri: yalnızca dönemin içindeki gerçek kayıtlar. Kilo days'ten, çevreler measures'tan gelir.
+export const BODY_FIELDS = [["weight", "Kilo", "kg"], ["waist", "Bel", "cm"], ["belly", "Karın", "cm"], ["chest", "Göğüs", "cm"], ["hip", "Kalça", "cm"], ["armR", "Sağ kol", "cm"], ["armL", "Sol kol", "cm"], ["legR", "Sağ bacak", "cm"], ["legL", "Sol bacak", "cm"]];
+export function bodyPeriod(days, measures, range) {
+  const ks = new Set(Object.keys(measures || {}));
+  for (const [k, d] of Object.entries(days)) if (d && d.weight > 0) ks.add(k);
+  const inP = [...ks].filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && k >= range.start && k <= range.end).sort();
+  const fields = {};
+  for (const [id, label, unit] of BODY_FIELDS) {
+    const pts = inP.map(k => { const v = id === "weight" ? (days[k] && days[k].weight > 0 ? days[k].weight : null) : (measures[k] ? measures[k][id] : null); return v != null ? { k, v } : null; }).filter(Boolean);
+    if (!pts.length) continue;
+    const first = pts[0], last = pts[pts.length - 1];
+    fields[id] = { id, label, unit, pts, count: pts.length, first, last, change: pts.length > 1 ? Math.round((last.v - first.v) * 10) / 10 : null };
+  }
+  return { days: inP.length, fields, any: inP.length > 0 };
+}
+export function buildReport({ days = {}, plan, lifts = {}, measures = {} }, mode, offset, today, targetOf = d => (d && d.target) || plan.kcal) {
   const range = periodRange(mode, offset, today), prevRange = periodRange(mode, offset - 1, today);
   const cur = summarize(days, plan, lifts, range, targetOf), prv = summarize(days, plan, lifts, prevRange, targetOf);
   const need = mode === "week" ? 3 : 7;
@@ -80,6 +95,7 @@ export function buildReport({ days = {}, plan, lifts = {} }, mode, offset, today
     kcal: cmpOf(cur.avg.kcal, prv.avg.kcal), p: cmpOf(cur.avg.p, prv.avg.p), c: cmpOf(cur.avg.c, prv.avg.c), f: cmpOf(cur.avg.f, prv.avg.f),
     water: cmpOf(cur.water.avg, prv.water.avg), steps: cmpOf(cur.steps.avg, prv.steps.avg), workoutShare: cmpOf(cur.workout.share, prv.workout.share)
   } : null;
+  const body = bodyPeriod(days, measures, range), bodyPrev = bodyPeriod(days, measures, prevRange);
   const notes = [];
   if (range.future) notes.push("Bu dönem henüz başlamadı.");
   if (!cur.logged) notes.push("Bu dönemde yemek kaydı yok; beslenme istatistikleri üretilemedi.");
@@ -87,9 +103,9 @@ export function buildReport({ days = {}, plan, lifts = {} }, mode, offset, today
   if (!cur.weight.count) notes.push("Bu dönemde kilo kaydı yok."); else if (cur.weight.count === 1) notes.push("Bu dönemde yalnızca 1 kilo kaydı var; değişim hesaplanamadı.");
   if (cur.workout.days && !cur.workout.minutesDays) notes.push("Egzersiz süresi girilmediği için toplam süre hesaplanamadı.");
   else if (cur.workout.minutesDays && cur.workout.minutesDays < cur.workout.days) notes.push(`Toplam süre yalnızca süre girilen ${cur.workout.minutesDays} günü kapsıyor.`);
-  notes.push("Vücut ölçüsü (bel, kalça vb.) kaydı bulunmuyor.");
+  if (!body.any) notes.push("Bu dönemde ölçüm kaydı bulunmuyor.");
   if (cur.logged && !enough) notes.push(`Önceki dönemle karşılaştırma için her iki dönemde en az ${need} gün yemek kaydı gerekir.`);
-  return { mode, offset, range, prevRange, cur, prv, cmp, enough, notes, comments: makeComments(cur, prv, cmp, mode, plan) };
+  return { mode, offset, range, prevRange, cur, prv, cmp, enough, notes, body, bodyPrev, comments: makeComments(cur, prv, cmp, mode, plan) };
 }
 
 const f1 = n => String(+n.toFixed(1)).replace(".", ",");

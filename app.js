@@ -809,11 +809,11 @@ function macroShare(a) {
 }
 function reportCard() {
   if (!S.plan) return "";
-  const r = buildReport({ days: S.days, plan: S.plan, lifts: S.lifts }, rep.mode, rep.off, todayStr(), tgOf), c = r.cur, cm = r.cmp || {};
+  const r = buildReport({ days: S.days, plan: S.plan, lifts: S.lifts, measures: S.measures }, rep.mode, rep.off, todayStr(), tgOf), c = r.cur, cm = r.cmp || {};
   const wk = rep.mode === "week", pn = wk ? "geçen hafta" : "geçen ay";
   const head = `<div class="card rv"><div class="rseg" role="group" aria-label="Rapor dönemi">${[["week", "Haftalık"], ["month", "Aylık"]].map(([m, l]) => `<button class="${rep.mode === m ? "on" : ""}" data-rmode="${m}" aria-pressed="${rep.mode === m}">${l}</button>`).join("")}</div>
     <div class="row sp" style="margin-top:10px"><button class="sec" data-roff="-1" aria-label="Önceki dönem">‹</button><div style="text-align:center"><b>${r.range.label}</b>${r.range.partial && !r.range.future ? `<div class="mu">devam ediyor · ${r.range.keys.length}/${r.range.periodDays} gün</div>` : ""}</div><button class="sec" data-roff="1" aria-label="Sonraki dönem" ${rep.off >= 0 ? "disabled" : ""}>›</button></div></div>`;
-  if (!c.logged && !c.weight.count && !c.workout.days && !c.water.recorded) return head + `<div class="card rv"><b>Bu dönemde kayıt yok</b><div class="mu" style="margin-top:6px">${r.notes.filter(n => !n.includes("Vücut")).join(" ")} Bugün sekmesinden yemek, su, kilo ve spor kaydı girdikçe rapor burada oluşur.</div></div>`;
+  if (!c.logged && !c.weight.count && !c.workout.days && !c.water.recorded && !r.body.any) return head + `<div class="card rv"><b>Bu dönemde kayıt yok</b><div class="mu" style="margin-top:6px">${r.notes.filter(n => !n.includes("ölçüm kaydı")).join(" ")} Bugün sekmesinden yemek, su, kilo ve spor kaydı girdikçe rapor burada oluşur.</div></div>`;
   const T = (l, v, extra = "") => `<div class="rt"><span>${l}</span><b>${v}</b>${extra}</div>`;
   const tiles = `<div class="rtiles">${T("Ort. kalori", c.logged ? nf(c.avg.kcal) + " kcal" : "—", cmpHTML(cm.kcal, 0, " kcal"))}${T("Ort. protein", c.logged ? nf(c.avg.p) + " g" : "—", cmpHTML(cm.p, 0, " g"))}${T("Ort. karbonhidrat", c.logged ? nf(c.avg.c) + " g" : "—", cmpHTML(cm.c, 0, " g"))}${T("Ort. yağ", c.logged ? nf(c.avg.f) + " g" : "—", cmpHTML(cm.f, 0, " g"))}${T("Kalori hedefi", c.hit.of ? `${c.hit.days}/${c.hit.of} gün` : "—", `<small class="cmp same">hedefin %80–110'u</small>`)}${T("Ort. su", c.water.recorded ? nf(c.water.avg, 1) + " L" : "—", cmpHTML(cm.water, 1, " L"))}</div>`;
   const kcalRows = r.cur.daily.map(x => ({ v: x.kcal || 0, tg: x.tg, label: shortDate(x.k) }));
@@ -825,7 +825,10 @@ function reportCard() {
   const wp = c.weight.points.map(p => ({ t: parseKey(p.k).getTime(), w: p.w }));
   const kilo = `<div class="card rv"><b>⚖️ Kilo ve vücut</b>${wp.length >= 2 ? `<div class="rtiles" style="margin-top:8px">${T(wk ? "Hafta başı" : "Ay başı", nf(c.weight.first.w, 1) + " kg", `<small class="cmp same">${dayLabelShort(c.weight.first.k)}</small>`)}${T(wk ? "Hafta sonu" : "Ay sonu", nf(c.weight.last.w, 1) + " kg", `<small class="cmp same">${dayLabelShort(c.weight.last.k)}</small>`)}${T("Toplam değişim", (c.weight.change > 0 ? "+" : "") + nf(c.weight.change, 1) + " kg", `<small class="cmp same">${c.weight.count} ölçüm</small>`)}</div><div style="margin-top:10px">${weightChart(wp)}</div>`
     : `<div class="mu" style="margin-top:6px">${wp.length === 1 ? "Bu dönemde yalnızca 1 kilo kaydı var; değişim hesaplanamadı." : "Bu dönemde kilo kaydı yok."}</div>`}
-    <div class="mu" style="margin-top:8px">Vücut ölçüsü (bel, kalça vb.) kaydı bulunmuyor.</div></div>`;
+  </div>`;
+  const bd = r.body, bdp = r.bodyPrev;
+  const bodyC = `<div class="card rv"><b>📏 Vücut ölçüleri</b>${!bd.any ? `<div class="mu" style="margin-top:6px">Bu dönemde ölçüm kaydı bulunmuyor.</div>` : `<div class="mu" style="margin-top:6px">Dönemde ${bd.days} gün ölçüm var.</div>
+    ${Object.values(bd.fields).filter(q => wk ? ["weight", "waist", "belly"].includes(q.id) : true).map(q => { const pv = bdp.fields[q.id]; return `<div class="item"><div>${q.label}<small>${q.count > 1 ? `${fmtDec(q.first.v)} ${q.unit} (${dayLabelShort(q.first.k)}) → ${fmtDec(q.last.v)} ${q.unit} (${dayLabelShort(q.last.k)})` : `tek ölçüm: ${fmtDec(q.last.v)} ${q.unit} (${dayLabelShort(q.last.k)})`}${!wk ? (pv && pv.change != null ? `<br>${pn}: ${fmtChg(pv.change, pv.unit)}` : `<br>${pn}: karşılaştırılacak veri yok`) : ""}</small></div><div><b>${q.change == null ? "—" : fmtChg(q.change, q.unit)}</b></div></div>`; }).join("")}`}</div>`;
   const wrows = c.daily.map(x => ({ v: x.water || 0, label: shortDate(x.k) }));
   const su = `<div class="card rv"><b>💧 Su</b>${c.water.recorded ? `<div class="rtiles" style="margin-top:8px">${T("Günlük ort.", nf(c.water.avg, 1) + " L", cmpHTML(cm.water, 1, " L"))}${T("Hedefe ulaşma", `${c.water.goalDays}/${c.water.recorded} gün`, `<small class="cmp same">hedef ${nf(c.water.goal, 1)} L</small>`)}</div><div style="margin-top:10px">${valueBars(wrows, { goal: c.water.goal, aria: "Günlük su grafiği", unit: " L", dec: 1 })}</div>
     ${!wk ? `<div class="mu" style="margin-top:8px">Haftalık dağılım</div>${c.weeks.map(w => `<div class="mrow"><span>${w.label}</span><span></span><b>${w.waterDays ? nf(w.water, 1) + " L" : "kayıt yok"}</b></div>`).join("")}` : ""}` : `<div class="mu" style="margin-top:6px">Bu dönemde su kaydı yok.</div>`}</div>`;
@@ -834,7 +837,7 @@ function reportCard() {
     ${!wk && c.weeks.length > 1 ? `<div class="mu" style="margin-top:10px">Aktivite eğilimi (haftalık)</div>${c.weeks.map(w => `<div class="mrow"><span>${w.label}</span><span></span><b>${w.workoutDays} gün spor${w.steps ? ` · ${nf(w.steps)} adım` : ""}</b></div>`).join("")}` : ""}</div>`;
   const yorum = r.comments.length || r.notes.length ? `<div class="card rv"><b>📝 Gelişim yorumları</b>${r.comments.length ? `<ul>${r.comments.map(x => `<li>${x}</li>`).join("")}</ul>` : `<div class="mu" style="margin-top:6px">Yorum üretmek için yeterli veri yok.</div>`}${r.notes.length ? `<div class="mu" style="margin-top:8px;font-size:12px">${r.notes.join(" ")}</div>` : ""}
     <button id="rpdf" style="width:100%;margin-top:12px">📄 Raporu PDF indir</button><div class="mu" style="margin-top:6px;font-size:12px">Raporlar yalnızca girdiğin kayıtlardan hesaplanır; genel bilgidir, tıbbi tavsiye değildir.</div></div>` : "";
-  return head + nut + kilo + su + spor + yorum;
+  return head + nut + kilo + bodyC + su + spor + yorum;
 }
 const dayLabelShort = k => parseKey(k).toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
 function insightCard() {
@@ -1102,7 +1105,7 @@ function renderProgress() {
   document.querySelectorAll("[data-roff]").forEach(b => b.onclick = () => { rep.off = Math.min(0, rep.off + +b.dataset.roff); renderProgress(); });
   if ($("#rpdf")) $("#rpdf").onclick = async () => {
     const btn = $("#rpdf"); btn.disabled = true; btn.textContent = "PDF hazırlanıyor…";
-    try { const { downloadReportPDF } = await import("./pdf.js"); downloadReportPDF(buildReport({ days: S.days, plan: S.plan, lifts: S.lifts }, rep.mode, rep.off, todayStr(), tgOf), S.profile); toast("PDF indirildi"); }
+    try { const { downloadReportPDF } = await import("./pdf.js"); downloadReportPDF(buildReport({ days: S.days, plan: S.plan, lifts: S.lifts, measures: S.measures }, rep.mode, rep.off, todayStr(), tgOf), S.profile); toast("PDF indirildi"); }
     catch (e) { toast("PDF oluşturulamadı: " + (e.message || "hata")); }
     btn.disabled = false; btn.textContent = "📄 Raporu PDF indir";
   };

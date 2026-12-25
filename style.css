@@ -329,3 +329,4 @@ dialog.dlg input{width:100%;min-height:46px;margin-top:4px}dialog.dlg .row>butto
 .bm-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.bm-grid input{min-width:0}
 dialog#bm-dlg{max-height:90vh;overflow:auto}
 @media(max-width:340px){.bm-grid{grid-template-columns:1fr}}
+.bm-acts{display:flex;flex-direction:column;gap:6px;align-items:stretch}.bm-acts button{min-height:40px;white-space:nowrap}

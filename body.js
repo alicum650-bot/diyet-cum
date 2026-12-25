@@ -41,11 +41,17 @@ export function applyEntry(state, date, values, note, nowIso) {
   return { replaced: !!prev };
 }
 
-// Silme: ölçüm kaydı ve o günün kilosu kaldırılır (gün başka veri içermiyorsa gün de temizlenmesi uygulamaya bırakılır)
-export function removeEntry(state, date) {
-  delete state.measures[date];
+// Ölçüm silme: YALNIZCA çevre ölçüleri ve nota ait kayıt (measures[date]) silinir. Günlük kilo (days[date].weight) ve gün nesnesi korunur.
+export function removeMeasures(state, date) { delete state.measures[date]; }
+export const removeEntry = removeMeasures; // eski ad: artık kiloya dokunmaz
+// Günlük kilo ayrı silinir; çevre ölçüsü/notu olmayan boş ölçüm kaydı kalıntısı da temizlenir.
+export function removeWeight(state, date) {
   if (state.days[date]) state.days[date].weight = null;
+  const m = state.measures[date]; if (m && !hasCircumference(m) && !m.note) delete state.measures[date];
 }
+// Kayıtta kilo dışında gerçek veri (çevre ölçüsü veya not) var mı?
+export const hasCircumference = m => !!m && CIRC.some(f => m[f.id] != null);
+export const hasMeasureData = e => !!e && (CIRC.some(f => e[f.id] != null) || !!e.note);
 
 // Bir tarihin birleşik görünümü: kilo günden, çevreler measures'tan
 export function entryOn(state, date) {

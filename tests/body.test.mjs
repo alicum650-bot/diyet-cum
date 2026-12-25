@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseEntry, applyEntry, removeEntry, entryOn, history, series, inRange, summarize, bmi, stat, reminderDue, cleanMeasures, mergeMeasures } from "../body.js";
+import { parseEntry, applyEntry, removeEntry, removeMeasures, removeWeight, hasMeasureData, entryOn, history, series, inRange, summarize, bmi, stat, reminderDue, cleanMeasures, mergeMeasures } from "../body.js";
 
 const fresh = () => ({ days: {}, measures: {}, measureReminder: "off" });
 const NOW = "2026-12-25T10:00:00.000Z";
@@ -29,10 +29,23 @@ test("4) düzenleme: createdAt korunur, updatedAt güncellenir", () => {
   add(st, "2026-12-03", { waist: "89" }, "2026-12-10T08:00:00.000Z");
   const m = st.measures["2026-12-03"]; assert.equal(m.waist, 89); assert.equal(m.createdAt, "2026-12-03T08:00:00.000Z"); assert.equal(m.updatedAt, "2026-12-10T08:00:00.000Z");
 });
-test("5) silme: kayıt ve o günün kilosu kalkar, diğer günler etkilenmez", () => {
+test("5) ölçüm silme: yalnızca çevreler ve not gider, günlük kilo ve gün nesnesi korunur", () => {
+  const st = fresh(); add(st, "2026-12-03", { weight: "84", waist: "90", belly: "96" }, "2026-12-03T08:00:00.000Z"); st.measures["2026-12-03"].note = "sabah";
+  st.days["2026-12-03"].meals.ogle.push({ name: "x", kcal: 1 }); add(st, "2026-12-04", { weight: "83.5" });
+  removeMeasures(st, "2026-12-03");
+  assert.equal(st.measures["2026-12-03"], undefined);
+  assert.equal(st.days["2026-12-03"].weight, 84); assert.equal(st.days["2026-12-03"].meals.ogle.length, 1);
+  const e = entryOn(st, "2026-12-03"); assert.equal(e.weight, 84); assert.equal(e.waist, undefined); assert.equal(e.note, "");
+  assert.deepEqual(series(st, "weight").map(p => p.v), [84, 83.5]);
+  assert.equal(series(st, "waist").length, 0);
+  assert.equal(history(st).length, 2); assert.equal(history(st)[1].weight, 84);
+  removeEntry(st, "2026-12-04"); assert.equal(st.days["2026-12-04"].weight, 83.5); // eski ad de kiloyu silmez
+});
+test("5b) kilo ayrı silinir: çevre ölçüleri korunur; boş kalıntı kayıt temizlenir", () => {
   const st = fresh(); add(st, "2026-12-03", { weight: "84", waist: "90" }); add(st, "2026-12-04", { weight: "83.5" });
-  removeEntry(st, "2026-12-03");
-  assert.equal(entryOn(st, "2026-12-03"), null); assert.equal(history(st).length, 1); assert.equal(history(st)[0].weight, 83.5);
+  removeWeight(st, "2026-12-03"); assert.equal(st.days["2026-12-03"].weight, null); assert.equal(st.measures["2026-12-03"].waist, 90);
+  removeWeight(st, "2026-12-04"); assert.equal(entryOn(st, "2026-12-04"), null); assert.equal(st.measures["2026-12-04"], undefined);
+  assert.equal(hasMeasureData(entryOn(st, "2026-12-03")), true);
 });
 test("6) aynı tarihe ikinci kayıt çakışma yaratmaz: tek kayıt kalır", () => {
   const st = fresh(); const r1 = add(st, "2026-12-05", { waist: "90" }); const r2 = add(st, "2026-12-05", { belly: "96" });

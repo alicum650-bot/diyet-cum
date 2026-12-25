@@ -3,7 +3,7 @@ import { EQUIPMENT, buildPlan } from "./workouts.js";
 import { EXINFO, GYMINFO } from "./exinfo.js";
 import { DEFAULT_PROGRAM, EXIMG } from "./myprogram.js";
 import { buildReport, fmtCmp } from "./report.js";
-import { FIELDS, CIRC, parseEntry, applyEntry, removeEntry, entryOn, history as bodyHistory, series as bodySeries, inRange, summarize as sumPts, bmi as calcBmi, stat as bodyStat, reminderDue, cleanMeasures, mergeMeasures } from "./body.js";
+import { FIELDS, CIRC, parseEntry, applyEntry, removeMeasures, removeWeight, hasMeasureData, entryOn, history as bodyHistory, series as bodySeries, inRange, summarize as sumPts, bmi as calcBmi, stat as bodyStat, reminderDue, cleanMeasures, mergeMeasures } from "./body.js";
 import { MENUS, macros, amountText, DAYS, SLOTS, dietOk, autoWeek, dayKcal, shoppingList, menuKcal, ALL_ING, CAT_ORDER, catOf, plainName, fridgeMatches, reviseDay, suggestMenus } from "./menus.js";
 import { cloudStatus, cloudSignIn, cloudSignUp, cloudSignOut, cloudUpload, cloudDownload, cloudKeepLocal, scheduleCloudUpload, cloudResetPassword, cloudRecoveryToken, cloudSetNewPassword } from "./sync.js";
 
@@ -924,16 +924,24 @@ function renderBody() {
     ${s.count < 2 ? `<div class="mu" style="margin-top:6px">Değişim için en az iki ölçüm gerekir.</div>` : ""}`}</div>`).join("")}
   <div class="card"><b>🗂 Ölçüm geçmişi</b>
     ${hist.map(e => `<div class="item"><div>${longDate(e.date)}<small>${FIELDS.filter(f => e[f.id] != null).map(f => `${f.label} ${fmtDec(e[f.id])} ${f.unit}`).join(" · ")}${e.note ? `<br>Not: ${esc(e.note)}` : ""}${e.createdAt ? `<br>Eklendi ${new Date(e.createdAt).toLocaleDateString("tr-TR")}${e.updatedAt && e.updatedAt !== e.createdAt ? ` · güncellendi ${new Date(e.updatedAt).toLocaleDateString("tr-TR")}` : ""}` : ""}</small></div>
-      <div class="row" style="gap:6px"><button class="sec" data-bedit="${e.date}" aria-label="${longDate(e.date)} ölçümünü düzenle">Düzenle</button><button class="sec" data-bdel="${e.date}" aria-label="${longDate(e.date)} ölçümünü sil">Sil</button></div></div>`).join("")}</div>`}`;
+      <div class="bm-acts"><button class="sec" data-bedit="${e.date}" aria-label="${longDate(e.date)} kaydını düzenle">Düzenle</button>${hasMeasureData(e) ? `<button class="sec" data-bdel="${e.date}" aria-label="${longDate(e.date)} çevre ölçülerini sil">Ölçüleri sil</button>` : ""}${e.weight != null ? `<button class="sec" data-bdelw="${e.date}" aria-label="${longDate(e.date)} kilo kaydını sil">Kiloyu sil</button>` : ""}</div></div>`).join("")}</div>`}`;
 }
 function bindBody() {
   if ($("#bm-add")) $("#bm-add").onclick = () => openMeasureForm(todayStr());
   document.querySelectorAll("[data-brange]").forEach(b => b.onclick = () => { bodyUI.range = b.dataset.brange; renderProgress(); });
   document.querySelectorAll("[data-bedit]").forEach(b => b.onclick = () => openMeasureForm(b.dataset.bedit));
   document.querySelectorAll("[data-bdel]").forEach(b => b.onclick = async () => {
-    const k = b.dataset.bdel;
-    if (!await confirmDlg("Ölçümü sil", `${longDate(k)} tarihli ölçüm kaydı silinecek (o günün kilosu dahil). Emin misin?`, "Sil")) return;
-    removeEntry(S, k); pruneEmpty(); save(); toast("Ölçüm silindi"); renderProgress();
+    const k = b.dataset.bdel, e = entryOn(S, k); if (!e) return;
+    const what = FIELDS.filter(f => f.id !== "weight" && e[f.id] != null).map(f => f.label.toLocaleLowerCase("tr")).concat(e.note ? ["not"] : []).join(", ");
+    const keep = e.weight != null ? ` Bu günün kilo kaydı (${fmtDec(e.weight)} kg) silinmeyecek.` : "";
+    if (!await confirmDlg("Çevre ölçülerini sil", `${longDate(k)} tarihli şu veriler silinecek: ${what}.${keep}`, "Sil")) return;
+    removeMeasures(S, k); pruneEmpty(); save(); toast("Çevre ölçüleri silindi"); renderProgress();
+  });
+  document.querySelectorAll("[data-bdelw]").forEach(b => b.onclick = async () => {
+    const k = b.dataset.bdelw, e = entryOn(S, k); if (!e || e.weight == null) return;
+    const keep = hasMeasureData(e) ? " Aynı tarihteki çevre ölçüleri silinmeyecek." : "";
+    if (!await confirmDlg("Kilo kaydını sil", `${longDate(k)} tarihli kilo kaydı (${fmtDec(e.weight)} kg) silinecek.${keep}`, "Sil")) return;
+    removeWeight(S, k); pruneEmpty(); save(); toast("Kilo kaydı silindi"); renderProgress();
   });
 }
 function confirmDlg(title, msg, okLabel) {

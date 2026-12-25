@@ -117,3 +117,17 @@ test("vücut ölçüleri: dönemdeki gerçek kayıtlar rapora girer, yoksa mesaj
   assert.equal(r.body.fields.belly.change, null);
   assert.ok(!r.notes.includes("Bu dönemde ölçüm kaydı bulunmuyor."));
 });
+
+test("ölçüm silinince rapordaki kilo verisi korunur (PDF girdisi aynı)", async () => {
+  const { removeMeasures } = await import("../body.js");
+  const k1 = "2026-12-21", k2 = "2026-12-24";
+  const d = w => ({ meals: { kahvalti: [], ogle: [], aksam: [], ara: [] }, water: 0, weight: w, steps: 0 });
+  const st = { days: { [k1]: d(80), [k2]: d(79.2) }, measures: { [k1]: { waist: 90, belly: 95 }, [k2]: { waist: 88 } } };
+  const a = buildReport({ days: st.days, plan, measures: st.measures }, "week", 0, TODAY);
+  removeMeasures(st, k1);
+  const b = buildReport({ days: st.days, plan, measures: st.measures }, "week", 0, TODAY);
+  assert.deepEqual(b.body.fields.weight, a.body.fields.weight);
+  assert.deepEqual(b.cur.weight, a.cur.weight);
+  assert.equal(b.body.fields.waist.change, null); // bel için yalnızca 1 ölçüm kaldı
+  assert.equal(b.body.fields.weight.change, -0.8);
+});

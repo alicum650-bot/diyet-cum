@@ -287,6 +287,7 @@ function renderToday() {
     </div>
     <div class="row" style="margin-top:12px"><input id="steps" type="number" inputmode="numeric" value="${d.steps || ""}" placeholder="${isToday ? "Bugünkü" : "Günün"} adım sayısı"><button id="stepsave">Kaydet</button></div>
     <div class="act-sport"><div><b>💪 Spor</b>${d.workoutPlan ? `<div class="mu">${esc(d.workoutPlan)}</div>` : `<div class="mu">${d.workout ? "Antrenman tamamlandı" : "Henüz işaretlenmedi"}</div>`}</div><button class="${d.workout ? "" : "sec"}" id="wtick">${d.workout ? "✓ Yaptım" : isToday ? "Bugün spor yaptım" : "Bu gün spor yaptım"}</button></div>
+    ${d.workout ? `<div class="row" style="margin-top:8px"><input id="wmin" type="number" inputmode="numeric" min="1" max="600" value="${d.workoutMin || ""}" placeholder="Antrenman süresi (dk, isteğe bağlı)" aria-label="Antrenman süresi, dakika"></div>` : ""}
     <details style="margin-top:10px"><summary class="mu">⚙️ Adım kalorisi ayarı</summary>
     <label>Adımdan yakılan kalorinin ne kadarı bütçeme eklensin?</label>
     <select id="credit">${[[0, "Hiç ekleme"], [50, "Yarısı (önerilen)"], [100, "Tamamı"]].map(([v, l]) => `<option value="${v}" ${S.stepCredit === v ? "selected" : ""}>${l}</option>`).join("")}</select>
@@ -304,7 +305,8 @@ function renderToday() {
   <div class="card"><label>${isToday ? "Bugünkü kilo (kg)" : "Bu günün kilosu (kg)"}</label><div class="row"><input id="wt" type="number" step="0.1" value="${d.weight ?? ""}" placeholder="${S.profile.weight}"><button id="wtsave">Kaydet</button></div></div>
   <button class="sec" id="shot" style="width:100%">📸 Günlük kartı indir</button>`;
 
-  $("#wtick").onclick = () => { if (d.workout) { delete d.workout; delete d.workoutPlan; } else d.workout = true; save(); renderToday(); };
+  if ($("#wmin")) $("#wmin").onchange = e => { const v = Math.round(+e.target.value); if (v > 0 && v <= 600) d.workoutMin = v; else delete d.workoutMin; save(); toast(v > 0 ? "Süre kaydedildi" : "Süre temizlendi"); };
+  $("#wtick").onclick = () => { if (d.workout) { delete d.workout; delete d.workoutPlan; delete d.workoutMin; } else d.workout = true; save(); renderToday(); };
   $("#wplus").onclick = () => { d.water++; save(); renderToday(); };
   $("#wminus").onclick = () => { if (d.water > 0) { d.water--; save(); renderToday(); } };
   document.querySelectorAll("[data-w]").forEach(el => el.onclick = () => { const n = +el.dataset.w; d.water = d.water === n ? n - 1 : n; save(); renderToday(); });
@@ -726,7 +728,7 @@ function renderWorkout() {
     mp.days[di].ex.push({ n: r.n, s: r.s, note: r.note, rest: "45sn" }); save(); renderWorkout(); });
   document.querySelectorAll("[data-wdone]").forEach(b => b.onclick = () => {
     const d = day(todayStr()), name = b.dataset.wdone;
-    if (d.workout && d.workoutPlan === name) { delete d.workout; delete d.workoutPlan; toast("Antrenman işareti kaldırıldı"); }
+    if (d.workout && d.workoutPlan === name) { delete d.workout; delete d.workoutPlan; delete d.workoutMin; toast("Antrenman işareti kaldırıldı"); }
     else { d.workout = true; d.workoutPlan = name; toast("Antrenman kaydedildi 💪"); }
     save(); renderWorkout();
   });
@@ -968,6 +970,7 @@ function cleanDay(d) {
   for (const [id] of MEALS) out.meals[id] = (Array.isArray(d.meals && d.meals[id]) ? d.meals[id] : []).filter(i => i && typeof i === "object").map(i => ({ name: String(i.name ?? "").slice(0, 120), desc: String(i.desc ?? "").slice(0, 120), kcal: num(i.kcal), p: num(i.p), c: num(i.c), f: num(i.f), ...(i.ai ? { ai: true } : {}), ...(typeof i.plan === "string" && MENUS.some(m => m.id === i.plan) ? { plan: i.plan } : {}) }));
   if (d.workout) out.workout = true;
   if (d.workout && d.workoutPlan) out.workoutPlan = String(d.workoutPlan).slice(0, 60);
+  if (d.workout && num(d.workoutMin) > 0) out.workoutMin = Math.min(600, Math.round(num(d.workoutMin)));
   if (d.supps && typeof d.supps === "object") out.supps = Object.fromEntries(Object.entries(d.supps).filter(([, v]) => v).map(([k]) => [String(k), true]));
   if (d.skipped && typeof d.skipped === "object") out.skipped = Object.fromEntries(Object.entries(d.skipped).filter(([k, v]) => v && MEALS.some(m => m[0] === k)).map(([k]) => [k, true]));
   return out;

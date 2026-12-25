@@ -18,6 +18,7 @@ const $ = s => document.querySelector(s);
       const h = (this.querySelector("h1") || {}).textContent, y = window.scrollY;
       const open = [...this.querySelectorAll("details[open] > summary")].map(x => x.dataset.k || x.textContent.trim());
       desc.set.call(this, v);
+      labelControls(this);
       if (h && h === (this.querySelector("h1") || {}).textContent) {
         this.querySelectorAll("details").forEach(dt => { const sm = dt.querySelector("summary"); if (sm && open.includes(sm.dataset.k || sm.textContent.trim())) dt.open = true; });
         window.scrollTo(0, y);
@@ -50,6 +51,21 @@ const save = () => {
   scheduleCloudUpload(S);
 };
 // Görüntülenen gün (Bugün ekranında ‹ › ile değişir)
+// Erişilebilirlik: etiketi bağlanmamış form alanlarını otomatik ilişkilendirir (label[for] veya aria-label)
+function labelControls(root) {
+  const sel = "input,select,textarea";
+  root.querySelectorAll("label:not([for])").forEach(l => {
+    if (l.querySelector(sel)) return;
+    let n = l.nextElementSibling;
+    if (n && !n.matches(sel)) n = n.querySelector && n.querySelector(sel);
+    if (n && n.id && !root.querySelector(`label[for="${n.id}"]`)) l.htmlFor = n.id;
+  });
+  root.querySelectorAll(`input:not([type=hidden]):not([type=file]),select,textarea`).forEach(c => {
+    if (c.closest("label") || c.getAttribute("aria-label") || c.getAttribute("aria-labelledby") || (c.id && root.querySelector(`label[for="${c.id}"]`))) return;
+    const t = c.getAttribute("placeholder") || c.title || (c.closest(".card") && c.closest(".card").querySelector("b, summary") || {}).textContent;
+    if (t) c.setAttribute("aria-label", t.trim().slice(0, 60));
+  });
+}
 let viewDate = todayStr();
 const parseKey = k => new Date(k + "T12:00:00");
 const shiftKey = (k, n) => { const x = parseKey(k); x.setDate(x.getDate() + n); return dkey(x); };
@@ -375,7 +391,7 @@ function suppCard(d) {
   ${due.length ? `<div class="note" style="margin-top:8px">⏰ Zamanı geldi: ${due.map(x => esc(x.name)).join(", ")}</div>` : ""}
   ${list.map(x => `<div class="item"><div data-sp="${x.id}" style="cursor:pointer;flex:1;${d.supps[x.id] ? "opacity:.5;text-decoration:line-through" : ""}">${d.supps[x.id] ? "✅" : "⬜"} ${esc(x.name)} <span class="mu">· ${x.time}</span></div><button class="del" data-spdel="${x.id}">✕</button></div>`).join("")}
   <details style="margin-top:8px"${list.length ? "" : " open"}><summary class="mu" style="cursor:pointer">+ Takviye / vitamin ekle</summary>
-    <div class="row" style="margin-top:8px"><input id="spn" placeholder="Örn. D vitamini" style="flex:2"><input id="spt" type="time" value="09:00" style="flex:1"></div>
+    <div class="row" style="margin-top:8px"><input id="spn" placeholder="Örn. D vitamini" style="flex:2"><input id="spt" type="time" aria-label="Takviye saati" value="09:00" style="flex:1"></div>
     <button id="spadd" class="sec" style="width:100%;margin-top:8px">Ekle</button></details>
   <div class="mu" style="margin-top:8px">Tarayıcı uygulaması kapalıyken bildirim gönderemez; uygulamayı açtığında zamanı gelenler burada görünür. Takviyeleri doktorunun önerisine göre kullan.</div></div>`;
 }
@@ -387,7 +403,7 @@ function balanceCard(d, left) {
   const rv = reviseDay({ remaining: left, slots: empty, diet: S.planDiet });
   const eaten = MEALS.some(([id]) => d.meals[id].length);
   const skipped = Object.keys(d.skipped).length;
-  const sorry = `<div class="row" style="margin-top:8px;flex-wrap:wrap"><input id="qkn" placeholder="Ne yedin? (örn. döner)" style="flex:2;min-width:120px"><input id="qkc" type="number" inputmode="numeric" placeholder="kcal" style="flex:1;min-width:70px"><select id="qkm" style="flex:1;min-width:90px">${MEALS.map(([id, n]) => `<option value="${id}">${n}</option>`).join("")}</select></div><button id="qk" style="width:100%;margin-top:8px">Dışarıda yedim, ekle</button>`;
+  const sorry = `<div class="row" style="margin-top:8px;flex-wrap:wrap"><input id="qkn" placeholder="Ne yedin? (örn. döner)" style="flex:2;min-width:120px"><input id="qkc" type="number" inputmode="numeric" placeholder="kcal" style="flex:1;min-width:70px"><select id="qkm" aria-label="Öğün" style="flex:1;min-width:90px">${MEALS.map(([id, n]) => `<option value="${id}">${n}</option>`).join("")}</select></div><button id="qk" style="width:100%;margin-top:8px">Dışarıda yedim, ekle</button>`;
   if (viewDate !== todayStr()) return `<div class="card"><details><summary class="mu" style="cursor:pointer">🍔 Planda olmayan bir şey yedim</summary>${sorry}</details></div>`;
   let body = "";
   if (rv.over) {
@@ -1056,12 +1072,27 @@ async function refreshCloudPanel() {
   } catch (e) { badge.textContent = "Bağlantı hatası"; }
 }
 
+// ---------- Tema (açık / koyu / sistem): uygulama verisinden ayrı saklanır ----------
+const THEME_KEY = "diyetim-tema";
+const getTheme = () => { try { const t = localStorage.getItem(THEME_KEY); return t === "light" || t === "dark" ? t : "system"; } catch { return "system"; } };
+function applyTheme(mode) {
+  const root = document.documentElement, metas = document.querySelectorAll("meta[name=theme-color]");
+  try { mode === "system" ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, mode); } catch {}
+  if (mode === "system") {
+    delete root.dataset.theme;
+    const [lm, dm] = metas; if (lm) { lm.setAttribute("content", "#f4f1e8"); lm.setAttribute("media", "(prefers-color-scheme: light)"); } if (dm) { dm.setAttribute("content", "#111715"); dm.setAttribute("media", "(prefers-color-scheme: dark)"); }
+  } else {
+    root.dataset.theme = mode;
+    metas.forEach(m => { m.setAttribute("content", mode === "dark" ? "#111715" : "#f4f1e8"); m.removeAttribute("media"); });
+  }
+}
 function renderProfile() {
   const p = S.profile || { sex: "m", age: "", height: "", weight: "", activity: "1.375", goal: "lose" };
   const g = S.plan;
   $("#app").innerHTML = `<h1>Profil</h1>
   ${g ? `<div class="card hero"><div class="section-kicker" style="color:var(--hero-accent)">GÜNLÜK HEDEFLERİN</div><div class="macros">${[[g.kcal, "kcal"], [g.protein + " g", "Protein"], [g.carb + " g", "Karbonhidrat"], [g.fat + " g", "Yağ"], [g.water + " L", "Su"], ...(g.bmi ? [[g.bmi, "VKİ"]] : [])].map(([v, l]) => `<div><b>${v}</b>${l}</div>`).join("")}</div>
   <div class="mu" style="margin-top:12px">${g.manual ? `Kalori hedefi elle ayarlandı (otomatik hesap: ${g.auto} kcal). ` : ""}Bazal metabolizma ${g.bmr} kcal · günlük harcama ~${g.tdee} kcal. Bu hesaplamalar genel tahmindir, tıbbi tavsiye değildir; sağlık sorunun varsa diyetisyen/doktora danış.</div></div>` : ""}
+  <h2 class="grp">Profil ve hedefler</h2>
   <div class="card"><details ${S.plan ? "" : "open"}><summary><b>👤 Profil bilgilerim</b><span class="mu"> · düzenle</span></summary>
     <div class="grid2"><div><label>Cinsiyet</label><select id="sex"><option value="m" ${p.sex === "m" ? "selected" : ""}>Erkek</option><option value="f" ${p.sex === "f" ? "selected" : ""}>Kadın</option></select></div>
     <div><label>Yaş</label><input id="age" type="number" value="${p.age}"></div>
@@ -1074,6 +1105,10 @@ function renderProfile() {
     <button id="sv" style="width:100%;margin-top:14px">Kaydet ve hedefleri güncelle</button><div class="mu" style="margin-top:6px">Haftalık menün ve geçmiş kayıtların silinmez; sadece kalori ve makro hedeflerin yeniden hesaplanır.</div>
   </details></div>
   ${S.customFoods.length ? `<div class="card"><b>💾 Kendi besinlerim</b><div class="mu" style="margin:4px 0 6px">Yazınca önce bunlar bulunur. Değerler 1 porsiyon içindir.</div>${S.customFoods.map((f, i) => `<div class="item"><div>${esc(f.a[0])}<small>${f.k[0]} kcal · P${f.k[1]} K${f.k[2]} Y${f.k[3]}</small></div><button class="del" data-cfdel="${i}">✕</button></div>`).join("")}</div>` : ""}
+  <h2 class="grp">Uygulama</h2>
+  <div class="card"><b>Görünüm</b><div class="mu" style="margin:4px 0 8px">Tema tercihin bu cihazda saklanır; verilerine dokunmaz.</div>
+    <div class="chips" role="group" aria-label="Tema seçimi">${[["system", "Sistem"], ["light", "Açık"], ["dark", "Koyu"]].map(([v, l]) => `<button class="chip ${getTheme() === v ? "on" : ""}" data-theme-set="${v}" aria-pressed="${getTheme() === v}">${l}</button>`).join("")}</div></div>
+  <h2 class="grp">Hesap ve senkronizasyon</h2>
   <div class="card cloud-card"><div class="section-kicker">CİHAZLAR ARASI KORUMA</div><div class="row sp"><b>Bulut senkronizasyonu</b><span id="cloud-badge" class="status-pill">Kontrol ediliyor</span></div>
     <details><summary class="mu">Nasıl çalışır?</summary><p class="mu">Giriş yaptıktan sonra değişiklikler otomatik eşitlenir. Diğer cihazdaki yeni kayıtlar uygulama açıkken yaklaşık 20 saniyede bir kontrol edilir. Çakışma algılanırsa veri kaybını önlemek için aktarım durur.</p></details>
     <div id="cloud-auth-fields"><label>E-posta</label><input id="cloud-email" type="email" autocomplete="username" placeholder="E-posta adresin"><label>Şifre</label><input id="cloud-password" type="password" autocomplete="current-password" placeholder="En az 8 karakter"><div class="row cloud-actions"><button id="cloud-login">Giriş yap</button><button class="sec" id="cloud-register">Hesap oluştur</button></div><button class="text-button" id="cloud-forgot" type="button">Şifremi unuttum</button></div>
@@ -1089,6 +1124,7 @@ function renderProfile() {
 </div><div class="row cloud-actions"><button id="cloud-upload">Bu cihazdan buluta gönder</button><button class="sec" id="cloud-download">Buluttan geri yükle</button></div><button class="text-button" id="cloud-logout">Oturumu kapat</button></div>
     <div class="mu cloud-foot">Bulut aktarımı için internet bağlantısı gerekir. Yerel kayıtların bulut hesabından bağımsız olarak cihazda tutulur. Hesap güvenliği Supabase kimlik doğrulaması ve veritabanı RLS kurallarıyla sağlanır.</div>
   </div>
+  <h2 class="grp">Veri ve yedek</h2>
   <div class="card"><details><summary><b>💾 Yerel yedekleme</b><span class="mu"> · indir / yükle</span></summary>
     <div class="mu" style="margin:4px 0 10px">JSON yedeği cihazına indirebilirsin. ${S.lastBackup ? `Son yedek: ${new Date(S.lastBackup).toLocaleDateString("tr-TR", { day: "numeric", month: "long" })}.` : "Henüz dosya yedeği almadın."}</div>
     <div class="row"><button id="bk" style="flex:1">⬇️ Yedeği indir</button>${canShareFiles() ? `<button class="sec" id="bks" style="flex:1">Paylaş / Dosyalara kaydet</button>` : ""}</div>
@@ -1099,6 +1135,10 @@ function renderProfile() {
   document.querySelectorAll("[data-cfdel]").forEach(el => el.onclick = () => { S.customFoods.splice(+el.dataset.cfdel, 1); save(); renderProfile(); });
   refreshCloudPanel();
   $("#cloud-login").onclick = async () => { try { await cloudSignIn($("#cloud-email").value.trim(), $("#cloud-password").value); toast("Bulut hesabına giriş yapıldı"); refreshCloudPanel(); } catch (e) { toast(e.message || "Giriş yapılamadı"); } };
+  document.querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => {
+    applyTheme(b.dataset.themeSet);
+    document.querySelectorAll("[data-theme-set]").forEach(x => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
+  });
   $("#cloud-forgot").onclick = async () => { try { await cloudResetPassword($("#cloud-email").value.trim()); toast("Şifre sıfırlama bağlantısı e-postana gönderildi"); } catch (e) { toast(e.message || "Gönderilemedi"); } };
   $("#cloud-register").onclick = async () => { try { const r = await cloudSignUp($("#cloud-email").value.trim(), $("#cloud-password").value); toast(r.confirmation ? "E-posta doğrulaması gerekli; gelen kutunu kontrol et" : "Hesap oluşturuldu"); refreshCloudPanel(); } catch (e) { toast(e.message || "Hesap oluşturulamadı"); } };
   $("#cloud-logout").onclick = async () => { await cloudSignOut(); toast("Bulut oturumu kapatıldı"); refreshCloudPanel(); };

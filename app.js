@@ -31,10 +31,17 @@ const dkey = n => `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0"
 const todayStr = () => dkey(new Date());
 
 // ---------- Durum ----------
-const defaults = { profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true, favorites: [], customFoods: [], myProgram: null, lifts: {}, dislikes: [] };
+// Veri sürümü: yeni alan/yapı eklendiğinde artır ve migrateState içine dönüşümü yaz. Daha yeni sürümden gelen yedek/bulut verisi reddedilir.
+export const SCHEMA_VERSION = 1;
+const defaults = { schemaVersion: SCHEMA_VERSION, profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true, favorites: [], customFoods: [], myProgram: null, lifts: {}, dislikes: [] };
+function migrateState(st) {
+  // v0 → v1: yalnızca sürüm damgası eklendi (veri yapısı değişmedi)
+  if (!st.schemaVersion || st.schemaVersion < 1) st.schemaVersion = 1;
+  return st;
+}
 let S = (() => {
   const raw = localStorage.getItem(KEY);
-  try { return { ...defaults, ...JSON.parse(raw) }; }
+  try { return migrateState({ ...defaults, ...JSON.parse(raw) }); }
   catch { if (raw) { try { localStorage.setItem(KEY + "-bozuk", raw); } catch {} } return { ...defaults }; } // bozuk veri silinmez, yedeği saklanır
 })();
 const save = () => {
@@ -973,6 +980,8 @@ function cleanImport(raw) {
   out.snacks = typeof data.snacks === "boolean" ? data.snacks : true;
   out.stepCredit = [0, 50, 100].includes(+data.stepCredit) ? +data.stepCredit : 50;
   out.supps = Array.isArray(data.supps) ? data.supps.filter(x => x && x.name && /^\d{2}:\d{2}$/.test(String(x.time))).map(x => ({ id: String(x.id || "s" + Math.random().toString(36).slice(2)).slice(0, 40), name: String(x.name).slice(0, 60), time: String(x.time) })) : [];
+  if (Number(data.schemaVersion) > SCHEMA_VERSION) throw new Error("Bu veri daha yeni bir uygulama sürümünden; önce uygulamayı güncelle");
+  out.schemaVersion = SCHEMA_VERSION;
   out.dislikes = Array.isArray(data.dislikes) ? data.dislikes.filter(x => typeof x === "string").map(x => x.slice(0, 40).toLocaleLowerCase("tr")).slice(0, 30) : [];
   out.fridge = Array.isArray(data.fridge) ? data.fridge.filter(x => ALL_ING.includes(x)) : [];
   if (Array.isArray(data.week) && data.week.length === 7) {
@@ -1144,7 +1153,12 @@ render();
     catch (e) { toast(e.message || "Şifre değiştirilemedi"); }
   };
 })();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  // Hareket görselleri eksik kaldıysa (indirme başarısız olduysa) bağlantı gelince yeniden denenir
+  const retryImgs = () => navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage("precache-imgs")).catch(() => {});
+  navigator.serviceWorker.register("sw.js").then(retryImgs).catch(() => {});
+  addEventListener("online", retryImgs);
+}
 
 // Arka planda senkronizasyon çakışması çıkarsa hangi sekmede olursan ol uyar
 function syncBanner() {

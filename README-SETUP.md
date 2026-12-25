@@ -51,3 +51,7 @@ Bu paketteki dosyaları mevcut depo kök dizinine kopyala ve aynı isimli dosyal
 ## Testler
 
 Veri bütünlüğü testleri (besin/menü/antrenman verisi): proje klasöründe `node --test` çalıştırın (Node 20+).
+
+## Ortak istek sınırı (isteğe bağlı)
+
+`api/estimate.js` varsayılan olarak her sunucu örneğinde ayrı sayaç tutar. Tüm örnekler için ortak sınır istersen Upstash Redis (ücretsiz katman yeterli) oluşturup Vercel ortam değişkenlerine `UPSTASH_REDIS_REST_URL` ve `UPSTASH_REDIS_REST_TOKEN` ekle. Ayarlı değilse veya Redis'e ulaşılamazsa uygulama bellek içi sınırla çalışmaya devam eder.

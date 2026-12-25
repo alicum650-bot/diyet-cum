@@ -52,9 +52,10 @@ function cleanItems(value) {
 }
 
 // Kötüye kullanım koruması: yalnızca kendi sitenden gelen istekler (Origin/Referer) ve IP başına sınırlı sayıda istek.
-// ALLOWED_ORIGINS (isteğe bağlı): virgülle ayrılmış ek alan adları, ör. "diyet.example.com". Hız sınırı sıcak sunucu örneği başına geçerlidir.
+// ALLOWED_ORIGINS (isteğe bağlı): virgülle ayrılmış ek alan adları, ör. "diyet.example.com". Hız sınırı varsayılan olarak sıcak sunucu örneği başına geçerlidir; UPSTASH_REDIS_REST_URL ve UPSTASH_REDIS_REST_TOKEN tanımlanırsa tüm örnekler için ortak sayaç kullanılır.
 const hits = new Map();
 const RATE_MAX = 30, RATE_WINDOW = 10 * 60 * 1000;
+export const ipOf = req => String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "?").split(",")[0].trim();
 const hostOf = v => { try { return new URL(String(v)).host.toLowerCase(); } catch { return ""; } };
 export function guard(req) {
   const allowed = new Set([String(req.headers.host || "").toLowerCase(), ...String(process.env.ALLOWED_ORIGINS || "").split(",").map(s => s.trim().toLowerCase().replace(/^https?:\/\//, "")).filter(Boolean)]);
@@ -62,7 +63,7 @@ export function guard(req) {
   if (!src || !allowed.has(src)) return { status: 403, error: "Bu istek kaynağına izin verilmiyor" };
   const site = req.headers["sec-fetch-site"];
   if (site && !["same-origin", "same-site"].includes(site)) return { status: 403, error: "Bu istek kaynağına izin verilmiyor" };
-  const ip = String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "?").split(",")[0].trim();
+  const ip = ipOf(req);
   const now = Date.now();
   const list = (hits.get(ip) || []).filter(t => now - t < RATE_WINDOW);
   if (list.length >= RATE_MAX) return { status: 429, error: "Çok fazla istek; birkaç dakika sonra tekrar dene" };
@@ -71,9 +72,23 @@ export function guard(req) {
   return null;
 }
 
+// Ortak (Redis) sayaç: Upstash REST; ayarlı değilse veya ulaşılamazsa bellek içi sınır yeterli sayılır
+export async function sharedLimit(ip, env = process.env, fetchFn = fetch) {
+  const url = env.UPSTASH_REDIS_REST_URL, token = env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) return null;
+  try {
+    const key = `diyetim:rl:${ip}`;
+    const r = await fetchFn(`${url.replace(/\/$/, "")}/pipeline`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify([["INCR", key], ["EXPIRE", key, String(RATE_WINDOW / 1000), "NX"]]) });
+    if (!r.ok) return null;
+    const out = await r.json(), n = Number(out?.[0]?.result);
+    if (n > RATE_MAX) return { status: 429, error: "Çok fazla istek; birkaç dakika sonra tekrar dene" };
+  } catch {}
+  return null;
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST gerekli" });
-  const blocked = guard(req);
+  const blocked = guard(req) || await sharedLimit(ipOf(req));
   if (blocked) return res.status(blocked.status).json({ error: blocked.error });
   const key = process.env.GEMINI_API_KEY;
   if (!key) return res.status(500).json({ error: "GEMINI_API_KEY tanımlı değil" });

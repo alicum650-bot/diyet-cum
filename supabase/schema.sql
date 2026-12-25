@@ -68,6 +68,9 @@ begin
     raise exception 'Oturum gerekli';
   end if;
 
+  -- Kullanıcı bazında işlem kilidi: henüz satır yokken iki cihaz aynı anda ilk kaydı yaparsa biri bekler (benzersiz anahtar çakışması olmaz)
+  perform pg_advisory_xact_lock(hashtextextended(uid::text, 0));
+
   select * into cur from public.diyetim_cloud c where c.user_id = uid for update;
 
   if not found then

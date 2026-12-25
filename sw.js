@@ -1,4 +1,4 @@
-const CACHE = "diyetim-premium-v28";
+const CACHE = "diyetim-premium-v29";
 const FILES = ["./", "index.html", "style.css", "app.js", "foods.js", "workouts.js", "menus.js", "exinfo.js", "myprogram.js", "manifest.json", "icon.svg", "sync.js", "config.js", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 // Hareket görselleri ayrı, kalıcı önbellekte tutulur (sürüm yükselince yeniden inmez)
 const IMG_CACHE = "diyetim-img-v1";
@@ -6,6 +6,7 @@ const IMGS = ["alternate-incline-dumbbell-curl-0.webp", "alternate-incline-dumbb
 const precacheImgs = () => caches.open(IMG_CACHE).then(c => Promise.all(IMGS.map(u => c.match(u).then(h => h || c.add(u)).catch(() => {}))));
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(precacheImgs()));
+self.addEventListener("message", e => { if (e.data === "precache-imgs") e.waitUntil(precacheImgs()); });
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith("diyetim-premium-") && x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET" || new URL(e.request.url).pathname.startsWith("/api/")) return;

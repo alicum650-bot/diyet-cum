@@ -1,5 +1,6 @@
 import { parseMeal, suggestFoods } from "./foods.js";
-import { EQUIPMENT, buildPlan } from "./workouts.js";
+import { EQUIPMENT, buildPlan, HOME_NEEDS } from "./workouts.js";
+import * as TR from "./train.js";
 import { EXINFO, GYMINFO } from "./exinfo.js";
 import { DEFAULT_PROGRAM, EXIMG } from "./myprogram.js";
 import { buildReport, fmtCmp } from "./report.js";
@@ -35,14 +36,19 @@ const todayStr = () => dkey(new Date());
 
 // ---------- Durum ----------
 // Veri sürümü: yeni alan/yapı eklendiğinde artır ve migrateState içine dönüşümü yaz. Daha yeni sürümden gelen yedek/bulut verisi reddedilir.
-export const SCHEMA_VERSION = 2;
-const defaults = { schemaVersion: SCHEMA_VERSION, profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true, favorites: [], customFoods: [], myProgram: null, lifts: {}, dislikes: [], measures: {}, measureReminder: "off" };
+export const SCHEMA_VERSION = 3;
+const defaults = { schemaVersion: SCHEMA_VERSION, profile: null, plan: null, equipment: ["dumbbell"], days: {}, workout: { days: 3, level: "beginner", walkOutside: false }, stepCredit: 50, week: null, weekScale: 1, checked: {}, fridge: [], supps: [], lastBackup: null, planDiet: "all", snacks: true, favorites: [], customFoods: [], myProgram: null, lifts: {}, dislikes: [], measures: {}, measureReminder: "off", programs: [], customExercises: [], sessions: [], activeSession: null };
 function migrateState(st) {
   // v0 → v1: yalnızca sürüm damgası eklendi (veri yapısı değişmedi)
   // v1 → v2: vücut ölçüleri (measures) ve ölçüm hatırlatması eklendi; mevcut kayıtlara dokunulmaz
   if (!st.measures || typeof st.measures !== "object") st.measures = {};
   if (!["off", "weekly", "biweekly", "monthly"].includes(st.measureReminder)) st.measureReminder = "off";
-  if (!st.schemaVersion || st.schemaVersion < 2) st.schemaVersion = 2;
+  // v2 → v3: spor programları, özel egzersizler ve antrenman oturumları eklendi (mevcut myProgram/lifts değişmez)
+  if (!Array.isArray(st.programs)) st.programs = [];
+  if (!Array.isArray(st.customExercises)) st.customExercises = [];
+  if (!Array.isArray(st.sessions)) st.sessions = [];
+  if (st.activeSession === undefined) st.activeSession = null;
+  if (!st.schemaVersion || st.schemaVersion < 3) st.schemaVersion = 3;
   return st;
 }
 let S = (() => {
@@ -213,7 +219,7 @@ function stopRest() { if (restTimer) { clearInterval(restTimer); restTimer = nul
 function startRest(sec) {
   stopRest();
   const end = Date.now() + sec * 1000, bar = document.createElement("div");
-  bar.id = "rest-bar"; bar.innerHTML = `<span class="rt">⏱ <b></b></span><i><u></u></i><button type="button" class="sec">Durdur</button>`;
+  bar.id = "rest-bar"; bar.innerHTML = `<span class="rtm">⏱ <b></b></span><i><u></u></i><button type="button" class="sec">Durdur</button>`;
   document.body.appendChild(bar); bar.querySelector("button").onclick = () => stopRest();
   const tick = () => {
     const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
@@ -702,6 +708,9 @@ function renderMenu() {
 
 // ---------- Spor ----------
 function renderWorkout() {
+  if (S.activeSession && !wkv.touched) { wkv.view = "log"; wkv.touched = true; }
+  if (wkv.view !== "plan") return renderTrain();
+  clearInterval(sessTick); sessTick = null;
   const w = S.workout, plan = buildPlan({ equipment: S.equipment, days: w.days, level: w.level, walkOutside: w.walkOutside, goal: S.profile.goal });
   const wkNow = workoutWeeks().pop(), todayD = S.days[todayStr()] || {};
   const mp = S.myProgram;
@@ -711,7 +720,7 @@ function renderWorkout() {
       ${dy.ex.length ? dy.ex.map((e, ei) => `<div class="ex2"><div class="ex2-top"><span class="ex2-n">${ei + 1}</span><div class="ex2-t"><b>${esc(e.n)}${GYMINFO[e.n.toLowerCase()] ? `<span class="mu" style="font-weight:500"> · ${esc(GYMINFO[e.n.toLowerCase()].m.split(" · ")[0])}</span>` : ""}</b><small>${esc(e.s)}${e.note ? ` · <span style="color:var(--sand)">${esc(e.note)}</span>` : ""}${e.rest ? ` · ${esc(e.rest)} dinlenme` : ""}</small></div><span><button class="del" data-mpe="${di}:${ei}" title="Düzenle" style="color:var(--muted)">✎</button><button class="del" data-mpd="${di}:${ei}">✕</button></span></div>${liftRow(di, ei, e)}${EXIMG[e.n.toLowerCase()] ? `<details class="exfr-d"><summary class="mu">Hareketi gör</summary><div class="exfr"><img loading="lazy" alt="${esc(e.n)} başlangıç" src="img/ex/${EXIMG[e.n.toLowerCase()]}-0.webp"><img class="b" loading="lazy" alt="${esc(e.n)} bitiş" src="img/ex/${EXIMG[e.n.toLowerCase()]}-1.webp"></div>${gymInfo(e.n)}</details>` : GYMINFO[e.n.toLowerCase()] ? `<details class="exfr-d"><summary class="mu">Nasıl yapılır?</summary>${gymInfo(e.n)}</details>` : ""}</div>`).join("") : `<div class="mu" style="padding:8px 0">Bu güne henüz hareket eklenmedi.</div>`}
       <div class="row" style="margin-top:10px"><button class="sec" data-mpa="${di}" style="flex:1">+ Hareket ekle</button><button class="${done ? "" : "sec"}" data-wdone="${esc(dy.title)}" style="flex:1">${done ? "✓ Bugün yapıldı" : "Bugün yaptım"}</button></div></details>`; }).join("")
     + `<details style="margin-bottom:12px"><summary class="mu" style="cursor:pointer">⚙️ Program ayarları</summary><div class="row" style="margin-top:6px"><button class="del" id="mp-reset" style="color:var(--muted)">Programı varsayılana sıfırla</button><button class="del" id="mp-remove">Programı sil</button></div></details>`;
-  $("#app").innerHTML = `<h1>${mp ? "Spor programım" : "Evde spor programı"}</h1><div class="card row sp"><div><b>Bu hafta</b><div class="mu">${wkNow.n >= w.days ? "Haftalık hedefe ulaştın 🎉" : `Hedefe ${w.days - wkNow.n} gün kaldı`}</div></div><div class="wk-count"><b>${wkNow.n}</b>/${w.days}</div></div>
+  $("#app").innerHTML = `<h1>${mp ? "Spor programım" : "Evde spor programı"}</h1>${trainTabs()}<div class="card row sp"><div><b>Bu hafta</b><div class="mu">${wkNow.n >= w.days ? "Haftalık hedefe ulaştın 🎉" : `Hedefe ${w.days - wkNow.n} gün kaldı`}</div></div><div class="wk-count"><b>${wkNow.n}</b>/${w.days}</div></div>
   ${myHtml}
   <details class="card" ${mp ? "" : "open"}><summary><b>🏠 Evde otomatik program</b><span class="mu"> · ekipmana göre</span></summary><div style="margin-top:10px"><b>Elindeki ekipman</b>
     <div class="chips" style="margin-top:8px">${EQUIPMENT.map(e => `<button class="chip ${S.equipment.includes(e.id) ? "on" : ""}" data-eq="${e.id}">${e.label}</button>`).join("")}</div>
@@ -749,8 +758,223 @@ function renderWorkout() {
   $("#wd").onchange = e => { w.days = +e.target.value; save(); renderWorkout(); };
   $("#wl").onchange = e => { w.level = e.target.value; save(); renderWorkout(); };
   $("#wo").onchange = e => { w.walkOutside = e.target.checked; save(); renderWorkout(); };
+  bindTrainTabs();
 }
 
+// ---------- Spor: programlar, kütüphane, antrenman kaydı (Paket 5) ----------
+const wkv = { view: "plan", editId: null, cat: "all", q: "", touched: false };
+const nowIso = () => new Date().toISOString();
+const newId = p => p + ":" + (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID().slice(0, 12) : Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+const LIB = TR.buildLibrary({ exinfo: EXINFO, gyminfo: GYMINFO, needs: HOME_NEEDS, equipLabels: Object.fromEntries(EQUIPMENT.map(e => [e.id, e.label])), eximg: EXIMG });
+const exAll = () => TR.allExercises(LIB, S.customExercises || []);
+const hhmm = iso => new Date(iso).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+const fmtDur = m => m >= 60 ? `${Math.floor(m / 60)} sa ${m % 60} dk` : `${m} dk`;
+let sessTick = null, lastSetAt = {};
+function trainTabs() {
+  return `<div class="chips" role="group" aria-label="Spor görünümü" style="margin-bottom:12px">${[["plan", "Plan"], ["prog", "Programlarım"], ["log", S.activeSession ? "Antrenman ●" : "Antrenman"], ["lib", "Kütüphane"]].map(([v, l]) => `<button class="chip ${wkv.view === v || (v === "prog" && wkv.view === "edit") ? "on" : ""}" data-wview="${v}" aria-pressed="${wkv.view === v}">${l}</button>`).join("")}</div>`;
+}
+function bindTrainTabs() { document.querySelectorAll("[data-wview]").forEach(b => b.onclick = () => { wkv.view = b.dataset.wview; wkv.touched = true; wkv.editId = null; renderWorkout(); window.scrollTo(0, 0); }); }
+function renderTrain() {
+  clearInterval(sessTick); sessTick = null;
+  const body = { prog: trainProgHTML, edit: trainEditHTML, lib: trainLibHTML, log: trainLogHTML }[wkv.view]();
+  $("#app").innerHTML = `<h1>Spor</h1>${trainTabs()}${body}`;
+  bindTrainTabs(); ({ prog: bindProg, edit: bindEdit, lib: bindLib, log: bindLog })[wkv.view]();
+}
+// ----- Programlarım
+function trainProgHTML() {
+  const progs = S.programs, planned = TR.plannedFor(progs, todayStr());
+  const sess = S.activeSession;
+  return `${sess ? `<div class="note" style="margin-bottom:12px">Devam eden bir antrenmanın var: <b>${esc(sess.dayTitle)}</b>. <button class="sec" data-wview="log" style="margin-top:6px">Antrenmana dön</button></div>` : ""}
+  ${planned.length ? `<div class="card"><b>📅 Bugünün planı</b>${planned.map(x => `<div class="item"><div>${esc(x.program.name)}<small>${TR.WEEKDAYS[x.wd]} · ${x.items.map(i => esc(i.n)).join(", ")}</small></div><button data-wstart="${x.program.id}" ${sess ? "disabled" : ""}>Başlat</button></div>`).join("")}</div>` : ""}
+  ${progs.length ? progs.map(p => { const days = p.week.map((d, i) => d.length ? `${TR.WEEKDAYS[i].slice(0, 3)} ${d.length}` : "").filter(Boolean).join(" · ");
+    return `<div class="card"><div class="row sp"><b>${esc(p.name)}</b><button class="chip ${p.active ? "on" : ""}" data-pact="${p.id}" aria-pressed="${p.active}">${p.active ? "Aktif" : "Pasif"}</button></div>
+      ${p.desc ? `<div class="mu" style="margin-top:4px">${esc(p.desc)}</div>` : ""}<div class="mu" style="margin-top:4px">${days || "Henüz hareket eklenmedi"}</div>
+      <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="sec" data-pedit="${p.id}" style="flex:1">Düzenle</button><button class="sec" data-pcopy="${p.id}" style="flex:1">Kopyala</button><button class="sec" data-pdel="${p.id}" style="flex:1">Sil</button></div></div>`; }).join("")
+    : `<div class="note">Henüz programın yok. Aşağıdan hazır bir şablon ekleyebilir veya sıfırdan oluşturabilirsin.</div>`}
+  <div class="card"><button id="pnew" style="width:100%">+ Yeni program oluştur</button>
+    <div class="mu" style="margin:12px 0 6px">Hazır şablonlar (eklendikten sonra düzenlenebilir)</div>
+    <div class="chips">${Object.entries(TR.TEMPLATES).map(([k, t]) => `<button class="chip" data-ptpl="${k}">${t.name}</button>`).join("")}</div>
+    ${S.myProgram && !progs.some(p => p.name.startsWith(S.myProgram.name)) ? `<button class="sec" id="pmy" style="width:100%;margin-top:12px">Eski "${esc(S.myProgram.name)}" programımı buraya kopyala</button>` : ""}</div>`;
+}
+function bindProg() {
+  const add = p => { S.programs.push(p); save(); wkv.editId = p.id; wkv.view = "edit"; renderWorkout(); };
+  $("#pnew").onclick = () => add(TR.newProgram({ id: newId("p"), name: "Yeni program", now: nowIso() }));
+  document.querySelectorAll("[data-ptpl]").forEach(b => b.onclick = () => add(TR.fromTemplate(b.dataset.ptpl, { id: newId("p"), now: nowIso() })));
+  if ($("#pmy")) $("#pmy").onclick = () => add(TR.fromMyProgram(S.myProgram, { id: newId("p"), now: nowIso() }));
+  const byId = id => S.programs.find(p => p.id === id);
+  document.querySelectorAll("[data-pedit]").forEach(b => b.onclick = () => { wkv.editId = b.dataset.pedit; wkv.view = "edit"; renderWorkout(); });
+  document.querySelectorAll("[data-pact]").forEach(b => b.onclick = () => { const p = byId(b.dataset.pact); TR.setActive(p, !p.active, nowIso()); save(); renderWorkout(); });
+  document.querySelectorAll("[data-pcopy]").forEach(b => b.onclick = () => { const c = TR.copyProgram(byId(b.dataset.pcopy), newId("p"), nowIso(), S.programs); S.programs.push(c); save(); toast(`"${c.name}" oluşturuldu (pasif)`); renderWorkout(); });
+  document.querySelectorAll("[data-pdel]").forEach(b => b.onclick = async () => { const p = byId(b.dataset.pdel);
+    if (!await confirmDlg("Programı sil", `"${p.name}" programı silinecek. Geçmiş antrenman kayıtların silinmeyecek.`, "Sil")) return;
+    S.programs = S.programs.filter(x => x.id !== p.id); save(); renderWorkout(); });
+  document.querySelectorAll("[data-wstart]").forEach(b => b.onclick = () => { const x = TR.plannedFor(S.programs, todayStr()).find(y => y.program.id === b.dataset.wstart); if (x) beginSession(x.program, x.wd, x.items); });
+}
+// ----- Program editörü
+function trainEditHTML() {
+  const p = S.programs.find(x => x.id === wkv.editId); if (!p) { wkv.view = "prog"; return trainProgHTML(); }
+  return `<button class="sec" data-wview="prog" style="margin-bottom:10px">‹ Programlarım</button>
+  <div class="card"><label for="pe-name">Program adı</label><input id="pe-name" maxlength="60" value="${esc(p.name)}">
+    <label for="pe-desc">Açıklama</label><input id="pe-desc" maxlength="300" value="${esc(p.desc)}" placeholder="isteğe bağlı">
+    <label class="row" style="gap:8px;margin-top:10px"><input type="checkbox" id="pe-act" ${p.active ? "checked" : ""} style="width:auto"> Aktif (bugünün planında görünsün)</label></div>
+  ${TR.WEEKDAYS.map((dn, wd) => `<div class="card"><div class="row sp"><b>${dn}</b><span class="mu">${p.week[wd].length ? p.week[wd].length + " hareket" : "dinlenme"}</span></div>
+    ${p.week[wd].map((it, i) => `<div class="item" style="align-items:flex-start"><div style="flex:1;min-width:0"><b>${esc(it.n)}</b>
+      <div class="row" style="gap:6px;margin-top:6px"><input aria-label="Set ve tekrar" data-pes="${wd}:${i}" value="${esc(it.s)}" maxlength="80" placeholder="3 Set 12 Tekrar" style="flex:2;min-width:0"><input aria-label="Dinlenme (sn)" inputmode="numeric" data-per="${wd}:${i}" value="${it.rest ?? ""}" placeholder="dinlenme sn" style="flex:1;min-width:0"></div></div>
+      <div class="bm-acts"><button class="sec" data-pemv="${wd}:${i}:-1" aria-label="Yukarı taşı" ${i === 0 ? "disabled" : ""}>↑</button><button class="sec" data-pemv="${wd}:${i}:1" aria-label="Aşağı taşı" ${i === p.week[wd].length - 1 ? "disabled" : ""}>↓</button><button class="sec" data-pedl="${wd}:${i}" aria-label="${esc(it.n)} hareketini sil">Sil</button></div></div>`).join("")}
+    <button class="sec" data-peadd="${wd}" style="width:100%;margin-top:8px">+ Hareket ekle</button></div>`).join("")}`;
+}
+function bindEdit() {
+  const p = S.programs.find(x => x.id === wkv.editId); if (!p) return;
+  const touch = () => { p.updatedAt = nowIso(); save(); };
+  $("#pe-name").onchange = e => { p.name = e.target.value.trim().slice(0, 60) || "Program"; touch(); };
+  $("#pe-desc").onchange = e => { p.desc = e.target.value.trim().slice(0, 300); touch(); };
+  $("#pe-act").onchange = e => { p.active = e.target.checked; touch(); };
+  document.querySelectorAll("[data-pes]").forEach(i => i.onchange = () => { const [wd, k] = i.dataset.pes.split(":").map(Number); p.week[wd][k].s = i.value.trim().slice(0, 80); touch(); });
+  document.querySelectorAll("[data-per]").forEach(i => i.onchange = () => { const [wd, k] = i.dataset.per.split(":").map(Number), v = parseInt(i.value, 10); p.week[wd][k].rest = v >= 0 && v <= 3600 ? v : null; touch(); });
+  document.querySelectorAll("[data-pemv]").forEach(b => b.onclick = () => { const [wd, k, d] = b.dataset.pemv.split(":").map(Number); if (TR.moveExercise(p, wd, k, d, nowIso())) { save(); renderWorkout(); } });
+  document.querySelectorAll("[data-pedl]").forEach(b => b.onclick = () => { const [wd, k] = b.dataset.pedl.split(":").map(Number), gone = TR.removeExercise(p, wd, k, nowIso()); save(); renderWorkout();
+    toast(`"${gone.n}" silindi`, { label: "Geri al", fn: () => { p.week[wd].splice(Math.min(k, p.week[wd].length), 0, gone); touch(); renderWorkout(); } }); });
+  document.querySelectorAll("[data-peadd]").forEach(b => b.onclick = async () => { const n = await pickExercise(); if (!n) return; TR.addExercise(p, +b.dataset.peadd, { n, s: "3 Set 12 Tekrar", rest: 60 }, nowIso()); save(); renderWorkout(); });
+}
+// ----- Hareket seçici ve özel egzersiz diyalogları
+function pickExercise() {
+  return new Promise(resolve => {
+    const dlg = document.createElement("dialog"); dlg.className = "dlg"; dlg.id = "pick-dlg"; let cat = "all", q = "";
+    dlg.innerHTML = `<form method="dialog" novalidate><h3>Hareket seç</h3><label for="pk-q">Ara</label><input id="pk-q" autocomplete="off" placeholder="hareket adı">
+      <label for="pk-c">Kategori</label><select id="pk-c"><option value="all">Tümü</option>${TR.CATEGORIES.map(c => `<option>${c}</option>`).join("")}</select>
+      <div id="pk-list" style="margin-top:10px;max-height:46vh;overflow:auto"></div>
+      <div class="row" style="margin-top:12px"><button type="button" class="sec" id="pk-new">+ Yeni egzersiz</button><button type="button" class="sec" id="pk-no">Vazgeç</button></div></form>`;
+    let done = false; const fin = v => { if (done) return; done = true; dlg.close(); dlg.remove(); resolve(v); };
+    const draw = () => { const list = exAll().filter(e => (cat === "all" || e.cat === cat) && (!q || TR.norm(e.n).includes(TR.norm(q)))).slice(0, 80);
+      dlg.querySelector("#pk-list").innerHTML = list.length ? list.map(e => `<button type="button" class="sec" data-pk="${esc(e.n)}" style="display:block;width:100%;text-align:left;margin-bottom:6px">${esc(e.n)}<small class="mu"> · ${e.cat}</small></button>`).join("") : `<div class="mu">Eşleşen hareket yok. "+ Yeni egzersiz" ile ekleyebilirsin.</div>`;
+      dlg.querySelectorAll("[data-pk]").forEach(b => b.onclick = () => fin(b.dataset.pk)); };
+    dlg.querySelector("#pk-q").oninput = e => { q = e.target.value; draw(); }; dlg.querySelector("#pk-c").onchange = e => { cat = e.target.value; draw(); };
+    dlg.querySelector("#pk-no").onclick = () => fin(null); dlg.addEventListener("cancel", ev => { ev.preventDefault(); fin(null); });
+    dlg.querySelector("#pk-new").onclick = async () => { const n = await askCustomExercise(q); if (n) fin(n); };
+    document.body.appendChild(dlg); draw(); dlg.showModal(); dlg.querySelector("#pk-q").focus();
+  });
+}
+function askCustomExercise(prefill = "") {
+  return new Promise(resolve => {
+    const dlg = document.createElement("dialog"); dlg.className = "dlg"; dlg.id = "cx-dlg";
+    const opts = (arr, sel) => arr.map(x => `<option ${x === sel ? "selected" : ""}>${x}</option>`).join("");
+    dlg.innerHTML = `<form method="dialog" novalidate><h3>Kendi egzersizim</h3>
+      <label for="cx-n">Hareket adı</label><input id="cx-n" maxlength="60" value="${esc(prefill)}">
+      <label for="cx-c">Kategori</label><select id="cx-c">${opts(TR.CATEGORIES, "")}</select>
+      <label for="cx-m">Hedef kas grubu</label><input id="cx-m" maxlength="80" placeholder="ör. Üst göğüs · Ön omuz">
+      <label for="cx-t">Türü</label><select id="cx-t">${opts(TR.TYPES, "Güç")}</select>
+      <label for="cx-e">Ekipman</label><input id="cx-e" maxlength="60" placeholder="ör. Dambıl, Kablo">
+      <label for="cx-l">Seviye</label><select id="cx-l">${opts(TR.LEVELS, "Başlangıç")}</select>
+      <label for="cx-d">Kısa açıklama</label><input id="cx-d" maxlength="300" placeholder="isteğe bağlı">
+      <div id="cx-err" class="note" role="alert" style="display:none;margin-top:10px"></div>
+      <div class="row" style="margin-top:14px"><button type="button" class="sec" id="cx-no">İptal</button><button id="cx-ok">Ekle</button></div></form>`;
+    const q = s => dlg.querySelector(s); let done = false; const fin = v => { if (done) return; done = true; dlg.close(); dlg.remove(); resolve(v); };
+    q("#cx-no").onclick = () => fin(null); dlg.addEventListener("cancel", ev => { ev.preventDefault(); fin(null); });
+    q("form").onsubmit = ev => { ev.preventDefault();
+      const r = TR.validateCustom({ n: q("#cx-n").value, cat: q("#cx-c").value, muscle: q("#cx-m").value, type: q("#cx-t").value, equip: q("#cx-e").value, level: q("#cx-l").value, desc: q("#cx-d").value }, LIB, S.customExercises, newId("cx"));
+      if (!r.ok) { const e = q("#cx-err"); e.style.display = ""; e.textContent = r.errors.join(" · "); return; }
+      S.customExercises.push(r.value); save(); toast(`"${r.value.n}" eklendi`); fin(r.value.n); };
+    document.body.appendChild(dlg); dlg.showModal(); q("#cx-n").focus();
+  });
+}
+// ----- Kütüphane
+function trainLibHTML() {
+  const list = exAll().filter(e => (wkv.cat === "all" || e.cat === wkv.cat) && (!wkv.q || TR.norm(e.n + " " + e.muscle).includes(TR.norm(wkv.q))));
+  return `<div class="card"><label for="lb-q">Ara</label><input id="lb-q" autocomplete="off" value="${esc(wkv.q)}" placeholder="hareket veya kas grubu">
+    <div class="chips" role="group" aria-label="Kategori" style="margin-top:10px">${[["all", "Tümü"], ...TR.CATEGORIES.map(c => [c, c])].map(([v, l]) => `<button class="chip ${wkv.cat === v ? "on" : ""}" data-lcat="${v}" aria-pressed="${wkv.cat === v}">${l}</button>`).join("")}</div>
+    <button class="sec" id="lb-add" style="width:100%;margin-top:10px">+ Kendi egzersizimi ekle</button></div>
+  <div class="mu" style="margin:0 0 8px">${list.length} hareket</div>
+  ${list.map(e => `<details class="card"><summary><b>${esc(e.n)}</b><span class="mu"> · ${e.cat} · ${e.level}${e.builtin ? "" : " · benim"}</span></summary>
+    <div style="margin-top:8px" class="mu">Hedef kas: <b>${esc(e.muscle)}</b><br>Tür: ${e.type} · Ekipman: ${esc(e.equip)}</div>
+    <div style="margin-top:6px">${esc(e.desc || "Açıklama eklenmemiş.")}</div>
+    ${e.img ? `<img alt="${esc(e.n)} hareket görseli" loading="lazy" src="https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/${e.img}/0.jpg" style="width:100%;max-width:320px;border-radius:12px;margin-top:8px" onerror="this.remove()">` : ""}
+    ${e.builtin ? "" : `<button class="sec" data-lcdel="${esc(e.id)}" style="margin-top:8px">Bu egzersizi sil</button>`}</details>`).join("") || `<div class="note">Bu aramada hareket yok.</div>`}`;
+}
+function bindLib() {
+  $("#lb-q").oninput = e => { wkv.q = e.target.value; const p = e.target.selectionStart; renderWorkout(); const i = $("#lb-q"); i.focus(); i.setSelectionRange(p, p); };
+  document.querySelectorAll("[data-lcat]").forEach(b => b.onclick = () => { wkv.cat = b.dataset.lcat; renderWorkout(); });
+  $("#lb-add").onclick = async () => { if (await askCustomExercise(wkv.q)) renderWorkout(); };
+  document.querySelectorAll("[data-lcdel]").forEach(b => b.onclick = async () => { const e = S.customExercises.find(x => x.id === b.dataset.lcdel); if (!e) return;
+    if (!await confirmDlg("Egzersizi sil", `"${e.n}" kendi egzersiz listenden silinecek. Programlardaki ve geçmiş antrenmanlardaki kayıtlar korunur.`, "Sil")) return;
+    S.customExercises = S.customExercises.filter(x => x.id !== e.id); save(); renderWorkout(); });
+}
+// ----- Antrenman kaydı
+function beginSession(program, wd, items) {
+  if (S.activeSession) return toast("Önce devam eden antrenmanı bitir");
+  S.activeSession = TR.startSession({ id: newId("s"), date: todayStr(), now: nowIso(), program, wd, items: items || [] }); lastSetAt = {};
+  save(); wkv.view = "log"; wkv.touched = true; renderWorkout(); toast("Antrenman başladı 💪");
+}
+function trainLogHTML() {
+  const s = S.activeSession;
+  if (!s) {
+    const planned = TR.plannedFor(S.programs, todayStr()), done = S.sessions.filter(x => x.endedAt).slice().reverse();
+    return `<div class="card"><b>🏋️ Antrenman başlat</b>
+      ${planned.map(x => `<div class="item"><div>${esc(x.program.name)}<small>Bugün · ${x.items.length} hareket</small></div><button data-wstart="${x.program.id}">Başlat</button></div>`).join("")}
+      <button class="sec" id="wfree" style="width:100%;margin-top:10px">Serbest antrenman başlat</button>
+      ${S.programs.length && !planned.length ? `<div class="mu" style="margin-top:8px">Bugün için aktif programda plan yok. Programlarım sekmesinden bir gün planlayabilirsin.</div>` : ""}</div>
+    <div class="card"><b>🗂 Geçmiş antrenmanlar</b>${done.length ? done.slice(0, 30).map(x => { const sm = TR.summarizeSession(x);
+      return `<details class="item" style="display:block"><summary><b>${esc(x.dayTitle)}</b><span class="mu"> · ${dShort(x.date)} ${hhmm(x.startedAt)}–${hhmm(x.endedAt)} · ${fmtDur(x.durationMin)}</span></summary>
+        <div class="mu" style="margin:6px 0">${sm.done} hareket tamamlandı, ${sm.skipped} atlandı · ${sm.sets} set · ${sm.reps} tekrar${sm.volume ? ` · toplam ${nf(sm.volume)} kg hacim` : ""}</div>
+        ${x.exercises.map(e => `<div style="margin-bottom:6px"><b>${esc(e.n)}</b> <span class="mu">${e.status === "skipped" ? "· atlandı" : ""}</span>${e.sets.map((st, i) => `<div class="mu">${i + 1}. set: ${st.reps} tekrar${st.kg ? `, ${fmtKg(st.kg)} kg` : ""}${st.rest != null ? ` · dinlenme ${st.rest} sn` : ""}</div>`).join("")}${e.note ? `<div class="mu">Not: ${esc(e.note)}</div>` : ""}</div>`).join("")}
+        ${x.note ? `<div class="mu">Antrenman notu: ${esc(x.note)}</div>` : ""}
+        <button class="sec" data-sdel="${x.id}" style="margin-top:6px">Bu kaydı sil</button></details>`; }).join("") : `<div class="mu" style="margin-top:6px">Henüz tamamlanmış antrenman yok.</div>`}</div>`;
+  }
+  return `<div class="card"><div class="row sp"><div><b>${esc(s.dayTitle)}</b><div class="mu">Başlangıç ${hhmm(s.startedAt)} · <span id="sess-el"></span></div></div></div></div>
+  ${s.exercises.map((e, i) => { const last = TR.lastSets(S.sessions, e.n, todayStr()), lastS = e.sets.length ? e.sets[e.sets.length - 1] : (last ? last.sets[last.sets.length - 1] : null);
+    return `<div class="card" style="${e.status === "skipped" ? "opacity:.65" : ""}"><div class="row sp"><b>${esc(e.n)}</b><span class="mu">${e.status === "done" ? "✅ tamamlandı" : e.status === "skipped" ? "⏭ atlandı" : ""}</span></div>
+      ${e.planned ? `<div class="mu">Plan: ${esc(e.planned)}${e.restPlan ? ` · dinlenme ${e.restPlan} sn` : ""}</div>` : ""}
+      ${last ? `<div class="mu">Geçen (${dShort(last.date)}): ${last.sets.map(x => `${x.reps}×${fmtKg(x.kg)}`).join(", ")}</div>` : ""}
+      ${e.sets.map((st, k) => `<div class="item"><div>${k + 1}. set<small>${st.reps} tekrar${st.kg ? ` · ${fmtKg(st.kg)} kg` : ""}${st.rest != null ? ` · dinlenme ${st.rest} sn` : ""}</small></div><div class="bm-acts"><button class="sec" data-sse="${i}:${k}" aria-label="${esc(e.n)} ${k + 1}. seti düzenle">Düzenle</button><button class="sec" data-ssd="${i}:${k}" aria-label="${esc(e.n)} ${k + 1}. seti sil">Sil</button></div></div>`).join("")}
+      <div class="row" style="gap:6px;margin-top:8px"><input inputmode="numeric" aria-label="Tekrar" placeholder="tekrar" data-sr="${i}" value="${lastS ? lastS.reps : ""}" style="min-width:0"><input inputmode="decimal" aria-label="Ağırlık (kg)" placeholder="kg" data-sk="${i}" value="${lastS ? fmtKg(lastS.kg) : ""}" style="min-width:0"><input inputmode="numeric" aria-label="Dinlenme (sn)" placeholder="dinlenme sn" data-sd="${i}" style="min-width:0"></div>
+      <div class="row" style="gap:6px;margin-top:8px"><button data-sadd="${i}" style="flex:2">${e.sets.length + 1}. seti ekle</button><button class="sec" data-sst="${i}:${e.status === "skipped" ? "pending" : "skipped"}" style="flex:1">${e.status === "skipped" ? "Geri al" : "Atla"}</button><button class="sec" data-sst="${i}:${e.status === "done" ? "pending" : "done"}" style="flex:1">${e.status === "done" ? "Açık bırak" : "Bitti"}</button></div>
+      <input data-sn="${i}" maxlength="300" value="${esc(e.note)}" placeholder="hareket notu (isteğe bağlı)" aria-label="${esc(e.n)} notu" style="margin-top:8px"></div>`; }).join("")}
+  <button class="sec" id="sadd-ex" style="width:100%;margin-bottom:12px">+ Hareket ekle</button>
+  <div class="card"><label for="s-note">Antrenman notu</label><input id="s-note" maxlength="500" value="${esc(s.note)}" placeholder="isteğe bağlı">
+    <div class="row" style="margin-top:12px;gap:8px"><button class="sec" id="s-cancel" style="flex:1">Vazgeç</button><button id="s-finish" style="flex:2">Antrenmanı bitir</button></div></div>`;
+}
+function bindLog() {
+  document.querySelectorAll("[data-sdel]").forEach(b => b.onclick = async () => { const x = S.sessions.find(y => y.id === b.dataset.sdel); if (!x) return;
+    if (!await confirmDlg("Antrenman kaydını sil", `${dShort(x.date)} tarihli "${x.dayTitle}" kaydı silinecek. Günlük kilo ve öğün kayıtların silinmez.`, "Sil")) return;
+    TR.deleteSession(S, x.id); save(); renderWorkout(); });
+  document.querySelectorAll("[data-wstart]").forEach(b => b.onclick = () => { const x = TR.plannedFor(S.programs, todayStr()).find(y => y.program.id === b.dataset.wstart); if (x) beginSession(x.program, x.wd, x.items); });
+  if ($("#wfree")) $("#wfree").onclick = () => beginSession(null, null, []);
+  const s = S.activeSession; if (!s) return;
+  const tick = () => { const el = $("#sess-el"); if (!el) return; const m = Math.floor((Date.now() - Date.parse(s.startedAt)) / 60000); el.textContent = `geçen süre ${fmtDur(Math.max(0, m))}`; };
+  tick(); sessTick = setInterval(tick, 15000);
+  const get = (a, i) => document.querySelector(`[data-${a}="${i}"]`);
+  document.querySelectorAll("[data-sadd]").forEach(b => b.onclick = () => { const i = +b.dataset.sadd, e = s.exercises[i], key = s.id + ":" + i;
+    const raw = { reps: get("sr", i).value, kg: get("sk", i).value.replace(",", "."), rest: get("sd", i).value };
+    if (raw.rest === "" && e.sets.length && lastSetAt[key] && Date.now() - lastSetAt[key] < 600000) raw.rest = String(Math.round((Date.now() - lastSetAt[key]) / 1000)); // otomatik dinlenme: önceki sete kadar geçen süre
+    const r = TR.parseSet(raw); if (!r.ok) return toast(r.errors[0]);
+    TR.addSet(e, r.set); lastSetAt[key] = Date.now(); save(); renderWorkout(); startRest(e.restPlan || 60); });
+  document.querySelectorAll("[data-sst]").forEach(b => b.onclick = () => { const [i, st] = b.dataset.sst.split(":"); TR.setStatus(s.exercises[+i], st); save(); renderWorkout(); });
+  document.querySelectorAll("[data-sn]").forEach(inp => inp.onchange = () => { s.exercises[+inp.dataset.sn].note = inp.value.trim().slice(0, 300); save(); });
+  document.querySelectorAll("[data-ssd]").forEach(b => b.onclick = () => { const [i, k] = b.dataset.ssd.split(":").map(Number), gone = TR.removeSet(s.exercises[i], k); save(); renderWorkout();
+    toast("Set silindi", { label: "Geri al", fn: () => { s.exercises[i].sets.splice(Math.min(k, s.exercises[i].sets.length), 0, gone); save(); renderWorkout(); } }); });
+  document.querySelectorAll("[data-sse]").forEach(b => b.onclick = async () => { const [i, k] = b.dataset.sse.split(":").map(Number), st = s.exercises[i].sets[k];
+    const r = await askSet(st); if (!r) return; TR.editSet(s.exercises[i], k, r); save(); renderWorkout(); });
+  $("#sadd-ex").onclick = async () => { const n = await pickExercise(); if (!n) return; TR.addSessionExercise(s, n); save(); renderWorkout(); };
+  $("#s-note").onchange = e => { s.note = e.target.value.trim().slice(0, 500); save(); };
+  $("#s-cancel").onclick = async () => { if (!await confirmDlg("Antrenmandan vazgeç", "Bu antrenmanda girdiğin tüm setler kaydedilmeden silinecek.", "Vazgeç ve sil")) return; stopRest(); S.activeSession = null; save(); renderWorkout(); };
+  $("#s-finish").onclick = async () => {
+    const left = s.exercises.filter(e => !e.sets.length && e.status === "pending").length;
+    if (!await confirmDlg("Antrenmanı bitir", left ? `${left} harekette set girilmedi; bunlar "atlandı" olarak kaydedilecek.` : "Antrenman kaydedilecek.", "Bitir")) return;
+    stopRest(); const sum = TR.finishSession(s, nowIso()); S.sessions.push(s); S.activeSession = null; TR.syncDay(S, s.date); save();
+    wkv.view = "log"; renderWorkout(); toast(`Antrenman kaydedildi · ${fmtDur(sum.durationMin)} · ${sum.sets} set`);
+  };
+}
+function askSet(st) {
+  return new Promise(resolve => {
+    const dlg = document.createElement("dialog"); dlg.className = "dlg";
+    dlg.innerHTML = `<form method="dialog" novalidate><h3>Seti düzenle</h3><label for="es-r">Tekrar</label><input id="es-r" inputmode="numeric" value="${st.reps}"><label for="es-k">Ağırlık (kg)</label><input id="es-k" inputmode="decimal" value="${fmtKg(st.kg)}"><label for="es-d">Dinlenme (sn)</label><input id="es-d" inputmode="numeric" value="${st.rest ?? ""}">
+      <div id="es-e" class="note" role="alert" style="display:none;margin-top:10px"></div><div class="row" style="margin-top:14px"><button type="button" class="sec" id="es-no">İptal</button><button>Kaydet</button></div></form>`;
+    let done = false; const fin = v => { if (done) return; done = true; dlg.close(); dlg.remove(); resolve(v); };
+    dlg.querySelector("#es-no").onclick = () => fin(null); dlg.addEventListener("cancel", ev => { ev.preventDefault(); fin(null); });
+    dlg.querySelector("form").onsubmit = ev => { ev.preventDefault(); const r = TR.parseSet({ reps: dlg.querySelector("#es-r").value, kg: dlg.querySelector("#es-k").value.replace(",", "."), rest: dlg.querySelector("#es-d").value });
+      if (!r.ok) { const e = dlg.querySelector("#es-e"); e.style.display = ""; e.textContent = r.errors.join(" · "); return; } fin(r.set); };
+    document.body.appendChild(dlg); dlg.showModal(); dlg.querySelector("#es-r").focus();
+  });
+}
 // ---------- İlerleme: kilo grafiği + haftalık özet ----------
 // Son 7 gün protein tutarlılığı + son haftaların kilo eğilimi (pasif bilgi kartı; öneri verirken alt sınırın altına inmez)
 // Akıllı öneri: yalnızca bugün; kalan kalori, protein açığı, diyet tercihi, sevmedikleri ve buzdolabına göre
@@ -1165,6 +1389,10 @@ function cleanImport(raw) {
   out.supps = Array.isArray(data.supps) ? data.supps.filter(x => x && x.name && /^\d{2}:\d{2}$/.test(String(x.time))).map(x => ({ id: String(x.id || "s" + Math.random().toString(36).slice(2)).slice(0, 40), name: String(x.name).slice(0, 60), time: String(x.time) })) : [];
   if (Number(data.schemaVersion) > SCHEMA_VERSION) throw new Error("Bu veri daha yeni bir uygulama sürümünden; önce uygulamayı güncelle");
   out.schemaVersion = SCHEMA_VERSION;
+  out.programs = TR.cleanPrograms(data.programs);
+  out.customExercises = TR.cleanCustom(data.customExercises);
+  out.sessions = TR.cleanSessions(data.sessions).filter(x => x.endedAt);
+  { const a = data.activeSession ? TR.cleanSessions([data.activeSession])[0] : null; out.activeSession = a && !a.endedAt ? a : null; }
   out.measures = cleanMeasures(data.measures);
   out.measureReminder = ["weekly", "biweekly", "monthly"].includes(data.measureReminder) ? data.measureReminder : "off";
   out.dislikes = Array.isArray(data.dislikes) ? data.dislikes.filter(x => typeof x === "string").map(x => x.slice(0, 40).toLocaleLowerCase("tr")).slice(0, 30) : [];
@@ -1194,7 +1422,8 @@ function applyImport(inc, mode) {
     for (const [k, v] of Object.entries(S.lifts || {})) { const m = new Map((lifts[k] || []).map(x => [x.d, x])); v.forEach(x => m.set(x.d, x)); lifts[k] = [...m.values()].sort((a, b) => a.d.localeCompare(b.d)).slice(-20); }
     const dislikes = [...new Set([...(S.dislikes || []), ...(inc.dislikes || [])])].slice(0, 30);
     const measures = mergeMeasures(S.measures || {}, inc.measures || {});
-    S = { ...base, lifts, dislikes, measures, measureReminder: S.measureReminder || inc.measureReminder || "off", myProgram, days, supps, favorites: favorites.slice(0, 40), customFoods: customFoods.slice(0, 100), lastBackup: S.lastBackup };
+    const programs = TR.mergePrograms(S.programs || [], inc.programs || []), customExercises = TR.mergeCustom(S.customExercises || [], inc.customExercises || []), sessions = TR.mergeSessions(S.sessions || [], inc.sessions || []), activeSession = S.activeSession || inc.activeSession || null;
+    S = { ...base, lifts, dislikes, measures, programs, customExercises, sessions, activeSession, measureReminder: S.measureReminder || inc.measureReminder || "off", myProgram, days, supps, favorites: favorites.slice(0, 40), customFoods: customFoods.slice(0, 100), lastBackup: S.lastBackup };
   }
   pruneEmpty(); save(); viewDate = todayStr();
 }

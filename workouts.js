@@ -84,3 +84,5 @@ export function buildPlan({ equipment, days, level, walkOutside, goal }) {
     return { day: i + 1, title, exercises, note: WARM };
   });
 }
+// Kütüphane için: hareket adı → gereken ekipman kimlikleri
+export const HOME_NEEDS = Object.fromEntries(Object.values(EX).flat().map(e => [e.n, e.need]));
